@@ -3,6 +3,7 @@
   "id": "io.github.danii1kq.fileswiper",
   "version": "1.0.0",
   "build": 1,
+  "capabilities": {},
   "dependencies": {
     "fileswiper-native": {
       "path": "ext/fileswiper-native"
