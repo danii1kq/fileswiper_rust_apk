@@ -1,0 +1,7 @@
+.nsh/
+.temp/
+/.agents/skills/
+/skills-lock.json
+target/
+*.jks
+*.keystore
