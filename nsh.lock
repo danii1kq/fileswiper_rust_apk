@@ -1,0 +1,11 @@
+{
+  "version": 2,
+  "packages": [
+    {
+      "name": "fileswiper-native",
+      "version": "0.1.0",
+      "path": "ext/fileswiper-native",
+      "module": "fileswiper-native"
+    }
+  ]
+}
