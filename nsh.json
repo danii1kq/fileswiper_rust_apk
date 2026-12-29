@@ -1,12 +1,12 @@
 {
   "name": "FileSwiper",
   "id": "io.github.danii1kq.fileswiper",
-  "version": "1.3.0",
-  "build": 5,
+  "version": "1.4.0",
+  "build": 6,
   "icon": {
     "android": {
       "foreground": "assets/foreground.png",
-      "background": "#5440E8",
+      "background": "#C1FB48",
       "monochrome": "assets/monochrome.png"
     }
   },
@@ -21,24 +21,20 @@
   "theme": {
     "cssVars": {
       "light": {
-        "background": "#F3F3FB", "card": "#FFFFFF", "foreground": "#1B1A39",
-        "muted-foreground": "#62617C", "primary": "#5340DF", "primary-foreground": "#FFFFFF",
-        "mark": "#FFE0E0", "mark-foreground": "#A42340", "danger": "#BA2345",
-        "keep": "#BFF4DF", "keep-foreground": "#075543", "tint": "#E6E2FF",
-        "border": "#DFDEEF", "muted": "#E7E7F4", "stage": "#E4E2FA", "danger-foreground": "#FFFFFF",
-        "cover": "#523DE0", "cover-end": "#7155EF", "on-cover": "#FFFFFF", "track": "#37269E", "accent": "#78F7CE"
+        "background": "#FCFCFE", "card": "#FFFFFF", "foreground": "#161518",
+        "muted-foreground": "#615F68", "primary": "#5C42D6", "primary-foreground": "#FFFFFF",
+        "danger": "#B91B3F", "danger-foreground": "#FFFFFF", "tint": "#E6E0FF",
+        "border": "#DAD9DE", "muted": "#EFEFF3", "stage": "#EFEFF3"
       },
       "dark": {
-        "background": "#111120", "card": "#202038", "foreground": "#F7F6FF",
-        "muted-foreground": "#BBBBD6", "primary": "#B6ABFF", "primary-foreground": "#201B50",
-        "mark": "#502836", "mark-foreground": "#FFADBB", "danger": "#BA2345",
-        "keep": "#164E46", "keep-foreground": "#89FBD0", "tint": "#373064",
-        "border": "#35354F", "muted": "#2D2D49", "stage": "#252440", "danger-foreground": "#FFFFFF",
-        "cover": "#4733CA", "cover-end": "#644AE9", "on-cover": "#FFFFFF", "track": "#2D208A", "accent": "#78F7CE"
+        "background": "#101013", "card": "#202025", "foreground": "#FAF9FC",
+        "muted-foreground": "#B6B5C1", "primary": "#C1FB48", "primary-foreground": "#131411",
+        "danger": "#FF5367", "danger-foreground": "#131411", "tint": "#383343",
+        "border": "#35353B", "muted": "#24242A", "stage": "#24242A"
       }
     }
   },
-  "capabilities": { "mediaLibrary": true },
+  "capabilities": { "mediaLibrary": true, "webview": { "hosts": [] } },
   "dependencies": {
     "fileswiper-native": {
       "path": "ext/fileswiper-native"

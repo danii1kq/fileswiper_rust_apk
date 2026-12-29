@@ -1,0 +1,154 @@
+import { empty, families, orders, type Period, type Snapshot, type Source } from "./session";
+
+export type Page = "months" | "options" | "deck" | "inspect" | "review" | "confirm" | "result";
+export type Model = {
+  page:Page; state:Snapshot; groups:Period[]; busy:boolean; notice:string;
+  error:boolean; preview:string; loadingPreview:boolean;
+};
+export type Command = {
+  action:string; rev:number; index?:number; family?:string; sort?:string; period?:string;
+};
+
+export const initial:Model = {
+  page:"months", state:empty, groups:[], busy:true, notice:"", error:false, preview:"", loadingPreview:false,
+};
+
+// Lives in NSH. The embedded page can request UI actions, never a raw library
+// command, file path, URI or a set of files to trash.
+export function controller(source:Source, publish:(m:Model)=>void, announce:(text:string)=>void) {
+  let model={...initial,busy:false};
+  let fromTray:Page="months", background=false, reload=false, previewId=0;
+  const update=(patch:Partial<Model>)=>{
+    model={...model,...patch};
+    if (!background) publish(model);
+  };
+  function preview() {
+    const {page,state}=model;
+    const item=state.current, id=++previewId;
+    if (page!=="deck" || !item || background) return;
+    update({loadingPreview:true});
+    source.preview(state.rev,item.index).catch(()=>"").then(data=>{
+      if (previewId===id) update({preview:data??"",loadingPreview:false});
+    });
+  }
+  function go(page:Page) {
+    if (model.busy) return;
+    if (page==="review" && model.page!=="confirm") fromTray=model.page;
+    update({page,notice:"",preview:"",loadingPreview:false});
+    if (page==="months") void periods();
+    preview();
+  }
+  function back() {
+    const {page,busy,error}=model;
+    if (busy) return true;
+    if (error) { void run("load"); return true; }
+    if (page==="months") return false;
+    go(page==="confirm"?"review":page==="review"?fromTray:page==="inspect"?"deck":"months");
+    return true;
+  }
+
+  async function run(command:string|object, page:Page="months") {
+    if (model.busy) return;
+    const raw=typeof command==="string"?command:JSON.stringify(command);
+    update({busy:true,error:false,notice:""});
+    try {
+      const state:Snapshot=JSON.parse(await source.run(model.state.rev,raw));
+      if (!state.device && !state.count) page="months";
+      if (page==="inspect" && !state.current) page="deck";
+      if (page==="review" && !state.marks.length) page=fromTray;
+      if (page==="deck" && state.marks.length===100) { fromTray="deck"; page="review"; }
+      let notice="";
+      if (command==="request" && !state.device) notice="Доступ не выдан. Разрешите его в настройках Android.";
+      if (state.interrupted) notice="Проверьте список. Прерванная операция не повторялась.";
+      update({state,page,notice,preview:"",loadingPreview:false});
+      if (page==="months" || page==="options") await periods();
+      if (state.confirmed!==undefined) announce(`В корзине: ${state.confirmed}. Без подтверждения: ${state.failed}.`);
+      if (typeof command==="object" && "verdict" in command)
+        announce(command.verdict==="mark"?"К удалению: "+state.marks.length:command.verdict==="keep"?"Оставлено":"Пропущено");
+      preview();
+    } catch {
+      const notice=raw.startsWith("folder:")?"Не удалось открыть папку. Проверьте доступ к файлу и наличие проводника.":
+        raw.startsWith("viewer:")?"Нет доступа к файлу или подходящего приложения.":
+        raw==="request"?"Не удалось открыть разрешения. Проверьте настройки Android.":
+        raw==="pick"?"Не удалось прочитать файлы. Выберите до 200 файлов за раз.":"";
+      update({notice,error:!notice});
+    } finally {
+      update({busy:false});
+      if (reload && !background) resume();
+    }
+  }
+  async function periods() {
+    const rev=model.state.rev;
+    try {
+      const groups:Period[]=JSON.parse(await source.periods(rev));
+      if (model.state.rev===rev) update({groups});
+    } catch {
+      if (model.state.rev===rev) update({groups:[],notice:"Не удалось загрузить месяцы. Обновите список."});
+    }
+  }
+  function folder() {
+    if (model.state.current) return run("folder:"+model.state.current.index,model.page);
+  }
+  function resume() {
+    background=false;
+    if (model.busy) { reload=true; return; }
+    reload=false;
+    const page=model.page;
+    return run("load",page==="confirm"?"review":page==="result"?"months":page);
+  }
+  function receive(c:Command) {
+    const {page,state,busy}=model;
+    if (!c || background || busy || c.rev!==state.rev || page==="inspect" || page==="confirm") return;
+    const home=page==="months" || page==="options";
+    if (c.action==="back") return back();
+    if (c.action==="load" && (home || page==="result" || model.error)) return run("load");
+    if ((home || model.error) && (c.action==="request" || c.action==="pick")) return run(c.action);
+    if (home && c.action==="disconnect" && !state.device) return run("disconnect");
+    if (home && c.action==="options") return go("options");
+    if (home && c.action==="filter" && c.family && c.sort &&
+        Object.hasOwn(families,c.family) && Object.hasOwn(orders,c.sort))
+      return run({action:"order",family:c.family,sort:c.sort,period:""});
+    if (page==="months" && c.action==="open" && model.groups.some(g=>g.period===c.period))
+      return run({action:"order",family:state.family,sort:state.sort,period:c.period},"deck");
+    if ((home || page==="deck") && c.action==="review" && state.marks.length) return go("review");
+    if (page==="review" && state.marks.length) {
+      if (c.action==="continue") return go("confirm");
+      if (c.action==="unmark" && state.marks.some(r=>r.index===c.index))
+        return run({action:"keep",index:c.index},state.marks.length>1?"review":fromTray);
+    }
+    if (page!=="deck") return;
+    if (c.action==="restart" && !state.current) return run({action:"restart"},"deck");
+    if (c.action==="undo" && state.canUndo) return run({action:"undo"},"deck");
+    const item=state.current;
+    if (!item || item.index!==c.index) return;
+    if (c.action==="inspect") return go("inspect");
+    if (c.action==="folder") return folder();
+    if (c.action==="keep" || c.action==="skip" || (c.action==="mark" && item.canMark && state.marks.length<100))
+      return run({action:"decide",index:item.index,verdict:c.action},"deck");
+  }
+  function eligible(c:Command) {
+    return !background && !model.busy && model.page==="months" && c.rev===model.state.rev;
+  }
+
+  async function cover(c:Command) {
+    if (!eligible(c) || !c.period) return "";
+    const group=model.groups.find(g=>g.period===c.period);
+    if (!group) return "";
+    for (const index of group.covers) {
+      const image=await source.preview(c.rev,index).catch(()=>"");
+      if (!eligible(c)) break;
+      if (image?.startsWith("data:image/")) return image;
+    }
+    return "";
+  }
+
+  return {
+    receive, resume, folder, back, cover,
+    pause(){background=true; previewId++;},
+    external(){if (model.page==="inspect" && model.state.current) return run("viewer:"+model.state.current.index,"deck");},
+    confirm(){
+      if (!background && model.page==="confirm" && model.state.marks.length)
+        return run({action:"confirm",indices:model.state.marks.map(r=>r.index)},"result");
+    },
+  };
+}

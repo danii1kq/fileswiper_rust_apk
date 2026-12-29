@@ -75,8 +75,7 @@ export function Viewer(p:{
               <Title text="Просмотр недоступен"/>
               <Note text="Проверьте доступ к файлу. Для некоторых форматов нужен другой просмотрщик."/>
               <If when={page()>0}><Action label="К первой странице" press={()=>page.set(0)}/></If>
-              <Action tone="primary" label="Открыть в другом приложении" icon="open" press={p.external}/>
-              <Action label="Показать в папке" icon="locate" press={p.folder}/>
+              <Action tone="primary" label="Выбрать приложение" icon="open" press={p.external}/>
             </View>
           }><Note text="Открываем файл…"/></If>
         </View>

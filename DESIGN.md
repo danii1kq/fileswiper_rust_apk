@@ -1,13 +1,16 @@
 # FileSwiper for Android
 
 The library uses Konsta UI for React with the Material theme, a single
-blue-green seed and system typography. Use the real App, Page, Navbar,
+violet seed, lime actions and locally bundled Manrope type. Use the real App, Page, Navbar,
 List, ListItem, Chip, Sheet, Radio, Progressbar and Button components.
-Keep the toolbar, content and actions on one surface. Align file counts,
-months and sizes. Group by year. No stock thumbnails, invented photos,
-promotional panels or decorative gradients. Show user content only after
-choosing a period. Keep the system viewer controls and final confirmation
-native. The launcher icon stays unchanged.
+Keep the toolbar above a horizontal strip of file types. Put a fast
+all-dates action above the monthly covers. Each cover uses one of the
+user's accessible photos or video frames, with a file count, volume,
+name, progress and a single tap target. If no frame is available, use
+a colored file-type glyph. Never substitute a sample in the library.
+The access screen uses a separate example photo. Show horizontal images
+in full with a blurred background. Match the launcher to the stacked
+lime logo. Keep the viewer and final confirmation native.
 
 ## Interaction and motion
 
@@ -19,6 +22,7 @@ native. The launcher icon stays unchanged.
 | Swipe | Direct finger tracking, slight rotation and a named action at the threshold |
 | Release | Return to center or exit to the selected side, then show the next file |
 | Undo | Return the previous file, keep the position and marks in sync |
+| Cover enters the viewport | Fade in a local, revision-checked thumbnail |
 | Open a file | Native pan, zoom, playback and folder controls |
 | Review | Editable list, then a separate native confirmation |
 

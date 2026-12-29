@@ -1,0 +1,235 @@
+import { useEffect, useRef, useState, type ReactNode } from "react";
+import { createRoot } from "react-dom/client";
+import { App, Page, Navbar, Button, Chip, List, ListItem, Progressbar, Sheet, Radio, Preloader } from "konsta/react";
+import { ArrowLeft, AudioLines, Check, ArrowRight, ArrowUpRight, Clapperboard, FileText, Files, Folder, FolderSearch, Image, Layers, RefreshCw, SlidersHorizontal, Trash2, Undo2, X } from "lucide-react";
+import { families, fileCount, location, orders, periodName, size, totalSize, type Family, type Period, type Sort } from "../src/session";
+import type { Command, Model } from "../src/controller";
+import { Deck } from "./Deck";
+
+declare global { interface Window { nsh:{postMessage(data:string):void} } }
+export type Screen = Model & { dark:boolean; reduced:boolean; font:number };
+export type Send = (action:string, details?:Partial<Command>)=>void;
+type Props={m:Screen; send:Send};
+const types={all:Files,photo:Image,video:Clapperboard,audio:AudioLines,document:FileText};
+
+export function Tool({label,children,press,disabled=false}:{label:string;children:ReactNode;press:()=>void;disabled?:boolean}) {
+  return <Button className="tool" inline clear rounded onClick={press} aria-label={label} disabled={disabled}>{children}</Button>;
+}
+
+function Brand() {
+  return <span className="wordmark"><span className="logo"><Layers size={22} strokeWidth={2.4}/></span>FileSwiper</span>;
+}
+
+function Header({m,send}:Props) {
+  const {page,state:s}=m;
+  const home=page==="months" || page==="options", deck=page==="deck";
+  const count=s.marks.length;
+  return <Navbar className="topbar" titleClassName="nav-title" centerTitle={false}
+    left={!home && <Tool label="Назад" press={()=>send("back")}><ArrowLeft/></Tool>}
+    title={home?<Brand/>:deck?periodName(s.period):"К удалению"}
+    subtitle={deck?`${families[s.family]} · ${Math.min(s.cursor+1,s.total)} из ${s.total}`:undefined}
+    right={<div className="tools">
+      {home && <Tool label="Фильтры" press={()=>send("options")}><SlidersHorizontal/></Tool>}
+      {(home || deck) && <Tool label={`К удалению: ${count}`} disabled={!count} press={()=>send("review")}>
+        <Trash2/>{count>0 && <span key={count} className="counter">{count}</span>}
+      </Tool>}
+    </div>}/>;
+}
+
+function Access({send,m}:Props) {
+  return <section className="access enter">
+    <div className="appname"><Brand/></div>
+    <div className="intro">
+      <div className="intro-stack" aria-hidden="true">
+        <div className="intro-picture"/>
+        <span className="discard"><X size={32} strokeWidth={3}/></span>
+        <span className="retain"><Check size={32} strokeWidth={3}/></span>
+      </div>
+      <h1>Разбирайте файлы<br/>одним свайпом</h1>
+      <p>Влево, чтобы убрать. Вправо, чтобы оставить. Перед удалением вы проверите список.</p>
+    </div>
+    <div className="actions">
+      <Button disabled={m.busy} large rounded onClick={()=>send("request")}>Дать доступ ко всем файлам</Button>
+      <Button disabled={m.busy} large rounded tonal onClick={()=>send("pick")}>Выбрать вручную</Button>
+      <small>При ручном выборе доступен только просмотр</small>
+    </div>
+  </section>;
+}
+
+function Settings({m,send}:Props) {
+  const s=m.state, open=m.page==="options";
+  return <Sheet opened={open} onBackdropClick={()=>send("back")} role="dialog" aria-label="Параметры" aria-hidden={!open}>
+    <div className="sheet-body" inert={!open}>
+      <div className="handle"/>
+      <div className="row"><h2>Сортировка</h2><Tool label="Закрыть" press={()=>send("back")}><X/></Tool></div>
+      <List className="choices">
+        {(Object.keys(orders) as Sort[]).map(key=><ListItem key={key} label title={orders[key]}
+          media={<Radio component="span" name="sort" value={key} checked={key===s.sort} onChange={()=>send("filter",{family:s.family,sort:key})}/>}/>)}
+      </List>
+      <h2>{s.device?"Память устройства":"Выбранные файлы"}</h2>
+      <List className="choices">
+        {!s.device && <ListItem link linkComponent="button" title="Дать доступ ко всем файлам" media={<Folder/>} onClick={()=>send("request")}/>}
+        <ListItem link linkComponent="button" title="Обновить список" media={<RefreshCw/>} onClick={()=>send("load")}/>
+        <ListItem link linkComponent="button" title="Выбрать вручную" subtitle="Только просмотр" media={<FolderSearch/>} onClick={()=>send("pick")}/>
+        {!s.device && <ListItem link linkComponent="button" title="Отключить выбранные файлы" media={<X/>} onClick={()=>send("disconnect")}/>}
+      </List>
+    </div>
+  </Sheet>;
+}
+
+function Month({g,send,m}:{g:Period;send:Send;m:Screen}) {
+  const ref=useRef<HTMLButtonElement>(null);
+  const [photo,setPhoto]=useState("");
+  const s=m.state;
+  const title=periodName(g.period);
+  const volume=g.unknown===g.count?"":(g.unknown?"от ":"")+size(g.size);
+  const complete=g.done===g.count;
+  const all=!g.period;
+  const available=!!g.covers?.length;
+  useEffect(()=>{
+    if (all || !available || m.busy || m.page!=="months" || photo) return;
+    const node=ref.current!;
+    let visible=false;
+    const observer=new IntersectionObserver(([entry])=>{
+      visible=entry.isIntersecting;
+      if (visible) send("cover",{period:g.period});
+      else send("unload",{period:g.period});
+    },{rootMargin:"240px"});
+    const receive=(event:Event)=>{
+      const data=(event as CustomEvent).detail;
+      if (visible && data.rev===s.rev && data.period===g.period && data.image) setPhoto(data.image);
+    };
+    window.addEventListener("month-cover",receive);
+    observer.observe(node);
+    return ()=>{observer.disconnect();window.removeEventListener("month-cover",receive);};
+  },[m.busy,m.page,g.period,s.rev,all,available,photo]);
+  useEffect(()=>{
+    if (!photo) return;
+    const observer=new IntersectionObserver(([entry])=>{
+      if (!entry.isIntersecting) setPhoto("");
+    },{rootMargin:"650px"});
+    observer.observe(ref.current!);
+    return ()=>observer.disconnect();
+  },[photo]);
+  const action=()=>send("open",{period:g.period});
+  const label=[title,fileCount(g.count),volume,`Просмотрено ${g.done} из ${g.count}`].filter(Boolean).join(", ");
+  const info=<span className="volume">{fileCount(g.count)}{volume && " · "+volume}</span>;
+  if (all) return <Button className="quick" onClick={action} aria-label={label}>
+    <span className="quick-stack"><Files size={25}/></span>
+    <span className="quick-title"><strong>За всё время</strong>{info}</span>
+    <ArrowRight size={26} strokeWidth={2.5}/>
+  </Button>;
+  const Glyph=types[s.family];
+  const tone=Number(g.period.slice(5)) || 0;
+  return <button ref={ref} className={`album shade-${tone%4}`} aria-label={label} onClick={action}>
+    <span className="fallback" aria-hidden="true"><Glyph strokeWidth={1.4}/></span>
+    {photo && <img className="album-photo" src={photo} draggable={false} alt=""/>}
+    <span className="scrim"/>
+    {info}
+    <span className="album-bottom">
+      <span className="month-name">{title}</span>
+      <span className="meter-line">
+        <Progressbar progress={g.done/g.count} className="meter"/>
+        <span>{complete?"Готово":g.done?`Осталось: ${g.count-g.done}`:`0 из ${g.count}`}</span>
+      </span>
+    </span>
+    <span className="launch">{complete?<Check/>:<ArrowUpRight/>}</span>
+  </button>;
+}
+
+function Library({m,send}:Props) {
+  const s=m.state, [all,...months]=m.groups;
+  return <>
+    <section className="library enter" inert={m.page==="options"}>
+      <Header m={m} send={send}/>
+      <div className="filters" role="group" aria-label="Тип файлов">
+        {(Object.keys(families) as Family[]).map(f=>{
+          const selected=s.family===f, Glyph=selected?Check:types[f];
+          return <button key={f} aria-label={families[f]} aria-pressed={selected} onClick={event=>{
+            event.currentTarget.scrollIntoView({inline:"nearest",block:"nearest",behavior:m.reduced?"instant":"smooth"});
+            if (!selected) send("filter",{family:f,sort:s.sort});
+          }}><Chip component="span" outline={!selected} media={<Glyph size={17}/>}>{f==="all"?"Все":families[f]}</Chip></button>
+        })}
+      </div>
+      <div className="scroll">
+        {!s.device && <p className="manual">Ручной выбор · Только просмотр</p>}
+        {all?<div className="albums">
+          <Month g={all} send={send} m={m}/>
+          <div className="row caption"><h2>По месяцам</h2><button onClick={()=>send("options")}>{orders[s.sort]}</button></div>
+          {months.map(g=><Month key={s.rev+":"+g.period} g={g} send={send} m={m}/>)}
+        </div>:m.busy?<Preloader/>:<div className="empty">
+          <FolderSearch size={44}/><h2>{s.count?"По этому фильтру файлов нет":"Файлы не найдены"}</h2>
+          {s.family!=="all"?<Button rounded onClick={()=>send("filter",{family:"all",sort:s.sort})}>Сбросить фильтры</Button>:
+            <Button rounded onClick={()=>send("load")}>Обновить</Button>}
+        </div>}
+      </div>
+    </section>
+    <Settings m={m} send={send}/>
+  </>;
+}
+
+function Review({m,send}:Props) {
+  const rows=m.state.marks;
+  return <section className="column enter">
+    <Header m={m} send={send}/>
+    <div className="scroll">
+      <div className="summary"><h1>{totalSize(rows)}</h1><p>{fileCount(rows.length)} · Пока всё на месте</p></div>
+      <List dividers className="dates">
+        {rows.map(row=>{
+          const Icon=types[row.family];
+          return <ListItem key={row.index} className="review-file" title={row.name} strongTitle={false} media={<Icon/>}
+            subtitle={<span className="secondary">{size(row.size)} · {location(row)}</span>}
+            after={<Tool label={"Оставить "+row.name} press={()=>send("unmark",{index:row.index})}><Undo2/></Tool>}/>;
+        })}
+      </List>
+    </div>
+    <div className="actions"><Button large rounded disabled={m.busy || !rows.length} onClick={()=>send("continue")}>Продолжить</Button></div>
+  </section>;
+}
+
+function Root() {
+  const [m,set]=useState<Screen>();
+  useEffect(()=>{
+    const receive=(e:MessageEvent)=>{
+      if(typeof e.data!=="string") return;
+      const next=JSON.parse(e.data);
+      if (next.cover) {
+        window.dispatchEvent(new CustomEvent("month-cover",{detail:next}));
+        return;
+      }
+      document.documentElement.classList.toggle("dark",next.dark);
+      document.documentElement.classList.toggle("reduce",next.reduced);
+      document.documentElement.style.fontSize=(16*next.font)+"px";
+      set(next);
+    };
+    window.addEventListener("message",receive);
+    window.nsh.postMessage("ready");
+    return ()=>window.removeEventListener("message",receive);
+  },[]);
+  if (!m) return null;
+  const {state:s,page}=m;
+  const send:Send=(action,details={})=>{
+    if (!m.busy) window.nsh.postMessage(JSON.stringify({...details,action,rev:s.rev}));
+  };
+  const props={m,send};
+  const home=page==="months" || page==="options";
+  return <App theme="material" safeAreas={false}>
+    <Page className="screen">
+      <main aria-busy={m.busy}>
+        {m.notice && <div role="status" className="notice">{m.notice}</div>}
+        {m.error?<section className="empty"><h2>Список недоступен</h2><p>Проверьте доступ и свободное место.</p>
+          <Button rounded onClick={()=>send("load")}>Обновить</Button><Button clear onClick={()=>send("pick")}>Выбрать вручную</Button></section>:
+          !s.count && !s.device && !s.rev && m.busy?<div className="empty"><Preloader/>Проверяем файлы…</div>:
+          !s.count && !s.device?<Access {...props}/>:home?<Library {...props}/>:page==="deck"?
+          <section className="column enter"><Header {...props}/><Deck {...props}/></section>:
+          page==="review"?<Review {...props}/>:page==="result"?
+          <section className="empty enter"><Check size={48}/><h1>В корзине: {s.confirmed??0}</h1>
+            {!!s.failed && <p>Без подтверждения: {s.failed}. Проверьте доступ.</p>}
+            <p>Восстановление и очистка доступны в системной корзине.</p>
+            <Button large rounded onClick={()=>send("load")}>Готово</Button>
+          </section>:null}
+      </main>
+    </Page>
+  </App>;
+}
+createRoot(document.getElementById("root")!).render(<Root/>);
