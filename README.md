@@ -24,14 +24,14 @@
 </p>
 
 <p align="center">
-  <sub>FileSwiper 1.3.0 · Russian interface · Light and dark themes · Screenshots from the Windows test host</sub>
+  <sub>FileSwiper 1.4.0 · Russian interface · Light and dark themes · Sample data in NSH and Chromium</sub>
 </p>
 
 ## How it works
 
 After [granting access](docs/screenshots/access-light.png), you see [the month picker](docs/screenshots/months-dark.png) with file counts, sizes, and progress. Choose a month to open [the first card](docs/screenshots/deck-dark.png), or choose **За всё время** for all dates. Files with no usable date appear under **Без даты**.
 
-Use [**Фильтры**](docs/screenshots/filters-dark.png) to select photos, videos, audio, documents, or all files. Sort by size, date, or name. You can return to the month list at any time. Marks stay in one shared list across months and filters.
+As you scroll, month covers load from accessible photos and video frames. A file-type icon stands in for missing thumbnails. Tap a cover to start or resume. Swipe the file-type strip sideways to reach documents. The [bottom sheet](docs/screenshots/filters-dark.png) controls sorting and storage access. Marks stay in one list across months.
 
 | Action | What happens |
 | :--- | :--- |
@@ -67,6 +67,8 @@ To clear shared-storage history, revoke *All files access* in Android settings a
 
 ## Build the APK
 
+Install Node.js and npm to build [Konsta UI](https://github.com/konstaui/konsta) locally. Tested with Node.js 26. The `nsh.cmd` wrapper builds the page for the embedded WebView. It loads directly from the APK at runtime.
+
 The following commands use **PowerShell on Windows** from the repository root.
 
 1. Install [NSH 0.11.1 and Rust](https://nsh.dev/docs/installation/), JDK 21, and a C/C++ toolchain. The Windows build was tested with Rust GNU and MinGW-w64.
@@ -74,6 +76,8 @@ The following commands use **PowerShell on Windows** from the repository root.
 3. Add the ARM64 target and build:
 
 ```powershell
+npm ci --prefix web
+npm run check --prefix web
 rustup target add aarch64-linux-android
 .\nsh.cmd component add android
 .\nsh.cmd check
@@ -111,9 +115,10 @@ rustup target add armv7-linux-androideabi x86_64-linux-android
 | Path | Responsibility |
 | :--- | :--- |
 | [`App.tsx`](App.tsx) · [`src/FileSwiper.tsx`](src/FileSwiper.tsx) | Native module setup, navigation, and app lifecycle |
-| [`src/ui/`](src/ui/) · [`nsh.json`](nsh.json) | Swipe gestures, controls, illustrations, theme colors, and Android configuration |
+| [`web/`](web/) · [`src/controller.ts`](src/controller.ts) | Konsta UI, gestures and command handling |
+| [`src/ui/`](src/ui/) · [`nsh.json`](nsh.json) | Native viewer and Android configuration |
 | [`ext/fileswiper-native/`](ext/fileswiper-native/) | Rust review queue, file identity checks, SQLite, and Android storage operations |
-| [`App.test.tsx`](App.test.tsx) | Interface tests that run without a phone |
+| [`App.test.tsx`](App.test.tsx) · [`web/test.mjs`](web/test.mjs) | NSH and Chromium tests without a phone |
 
 Keep the NSH CLI version aligned with `nsh-core` in [`Cargo.toml`](ext/fileswiper-native/Cargo.toml). Run `.\nsh.cmd check` after changing the Rust API to regenerate TypeScript definitions. To run the Rust tests separately:
 
@@ -126,3 +131,5 @@ cargo test --manifest-path ext/fileswiper-native/Cargo.toml --target-dir target 
 ## License
 
 FileSwiper is available under the [MIT License](LICENSE). Third-party dependencies retain their own licenses.
+
+See [photo, font and component credits](web/NOTICE.md).

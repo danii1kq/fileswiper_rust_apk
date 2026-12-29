@@ -24,14 +24,14 @@
 </p>
 
 <p align="center">
-  <sub>FileSwiper 1.3.0 · Русский интерфейс · Светлая и тёмная темы · Снимки с тестового стенда Windows</sub>
+  <sub>FileSwiper 1.4.0 · Русский интерфейс · Светлая и тёмная темы · Демонстрационные данные в NSH и Chromium</sub>
 </p>
 
 ## Как это работает
 
 После [выдачи доступа](docs/screenshots/access-light.png) откроется [список месяцев](docs/screenshots/months-dark.png). Для каждого видны количество файлов, объём и прогресс. Нажмите на месяц, чтобы открыть [первую карточку](docs/screenshots/deck-dark.png), или выберите **За всё время**. Если у файла нет подходящей даты, он попадёт в раздел **Без даты**.
 
-В [**Фильтрах**](docs/screenshots/filters-dark.png) можно выбрать фото, видео, аудио, документы или все файлы и задать порядок по размеру, дате или имени. К месяцам можно вернуться в любой момент. Отметки из разных месяцев и фильтров собираются в одном списке.
+Обложки месяцев загружаются из доступных фото и кадров видео при прокрутке. Если миниатюры нет, виден значок категории. Нажмите на обложку для старта или продолжения. В верхней строке переключайте тип файлов. Прокрутите её вбок для доступа к документам. В [нижней панели](docs/screenshots/filters-dark.png) выбирайте сортировку и источник. Список отметок общий для всех месяцев.
 
 | Действие | Результат |
 | :--- | :--- |
@@ -70,6 +70,8 @@
 
 ## Сборка APK
 
+Для локальной сборки интерфейса [Konsta UI](https://github.com/konstaui/konsta) нужны Node.js и npm. Проверено с Node.js 26. Обёртка `nsh.cmd` пересобирает страницу для встроенного WebView. Во время работы приложение загружает её из APK.
+
 Установите [NSH 0.11.1 и Rust](https://nsh.dev/docs/installation/), JDK 21 и [Android SDK](https://nsh.dev/docs/android/) с платформой 36, Build Tools 35.0.1, Platform Tools и NDK r29. Для Rust на Windows нужен также компилятор C/C++. Сборка проверена с Rust GNU и MinGW-w64.
 
 Укажите `JAVA_HOME` и `ANDROID_HOME`, если инструменты находятся вне стандартных путей. Обёртка ищет JDK 21 в `%USERPROFILE%\sdk`, Android SDK в `%LOCALAPPDATA%\Android\Sdk`, а NSH в `%LOCALAPPDATA%\nsh\bin` и PATH.
@@ -77,6 +79,8 @@
 Выполните команды в PowerShell из корня проекта:
 
 ```powershell
+npm ci --prefix web
+npm run check --prefix web
 rustup target add aarch64-linux-android
 .\nsh.cmd component add android
 .\nsh.cmd check
@@ -114,9 +118,10 @@ rustup target add armv7-linux-androideabi x86_64-linux-android
 | Путь | Назначение |
 | :--- | :--- |
 | [`App.tsx`](App.tsx) · [`src/FileSwiper.tsx`](src/FileSwiper.tsx) | Подключение нативного модуля, навигация и жизненный цикл приложения |
-| [`src/ui/`](src/ui/) · [`nsh.json`](nsh.json) | Жесты, кнопки, иллюстрации, цвета тем и настройки Android |
+| [`web/`](web/) · [`src/controller.ts`](src/controller.ts) | Компоненты Konsta UI, свайпы и обработка команд |
+| [`src/ui/`](src/ui/) · [`nsh.json`](nsh.json) | Нативный просмотрщик и настройки Android |
 | [`ext/fileswiper-native/`](ext/fileswiper-native/) | Очередь файлов, проверка версий, SQLite и работа с хранилищем Android на Rust |
-| [`App.test.tsx`](App.test.tsx) | Тесты интерфейса без телефона |
+| [`App.test.tsx`](App.test.tsx) · [`web/test.mjs`](web/test.mjs) | Проверки NSH и Chromium без телефона |
 
 Версия CLI должна совпадать с версией `nsh-core` в [`Cargo.toml`](ext/fileswiper-native/Cargo.toml). После изменения API Rust выполните `.\nsh.cmd check`, чтобы обновить типы в `.nsh/types/`. Для отдельного запуска тестов Rust:
 
@@ -129,3 +134,5 @@ cargo test --manifest-path ext/fileswiper-native/Cargo.toml --target-dir target 
 ## Лицензия
 
 FileSwiper распространяется по [лицензии MIT](LICENSE). Для сторонних зависимостей действуют их собственные лицензии.
+
+Сведения о [фотографиях, шрифте и библиотеках](web/NOTICE.md).
