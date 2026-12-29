@@ -1,0 +1,48 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="300" height="300" viewBox="0 0 600 600">
+  <defs>
+    <linearGradient id="bg" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#F3E9D4"/>
+      <stop offset=".52" stop-color="#DAE1CE"/>
+      <stop offset="1" stop-color="#B7CCBA"/>
+    </linearGradient>
+    <linearGradient id="mic" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0" stop-color="#FBF2DE"/>
+      <stop offset="1" stop-color="#DFC198"/>
+    </linearGradient>
+  </defs>
+  <rect width="600" height="600" fill="url(#bg)"/>
+  <circle cx="92" cy="520" r="190" fill="#D98E6B" opacity=".2"/>
+  <circle cx="524" cy="86" r="170" fill="#7FA99B" opacity=".22"/>
+  <circle cx="300" cy="292" r="212" fill="#FBF5E7" opacity=".55"/>
+  <circle cx="300" cy="292" r="246" fill="none" stroke="#FBF5E7" stroke-width="3" opacity=".4"/>
+  <g fill="none" stroke="#D98263" stroke-linecap="round">
+    <path d="M398 174 Q428 238 398 302" stroke-width="11" opacity=".9"/>
+    <path d="M428 146 Q472 238 428 330" stroke-width="11" opacity=".62"/>
+    <path d="M458 118 Q516 238 458 358" stroke-width="11" opacity=".38"/>
+    <path d="M202 174 Q172 238 202 302" stroke-width="11" opacity=".9"/>
+    <path d="M172 146 Q128 238 172 330" stroke-width="11" opacity=".62"/>
+    <path d="M142 118 Q84 238 142 358" stroke-width="11" opacity=".38"/>
+  </g>
+  <rect x="258" y="132" width="84" height="156" rx="42" fill="url(#mic)"/>
+  <g fill="none" stroke="#B08A64" stroke-width="4" stroke-linecap="round" opacity=".55">
+    <path d="M278 162 H322"/>
+    <path d="M272 182 H328"/>
+    <path d="M270 202 H330"/>
+    <path d="M270 222 H330"/>
+    <path d="M272 242 H328"/>
+    <path d="M278 262 H322"/>
+  </g>
+  <path d="M276 164 Q268 196 276 224" fill="none" stroke="#FFFDF6" stroke-width="6" stroke-linecap="round" opacity=".7"/>
+  <path d="M230 250 C230 314 262 352 300 352 C338 352 370 314 370 250" fill="none" stroke="#2E5450" stroke-width="14" stroke-linecap="round"/>
+  <rect x="292" y="350" width="16" height="68" fill="#2E5450"/>
+  <rect x="232" y="416" width="136" height="18" rx="9" fill="#2E5450"/>
+  <rect x="246" y="420" width="60" height="4" rx="2" fill="#5E8A84" opacity=".7"/>
+  <g fill="#D98263">
+    <circle cx="116" cy="118" r="5"/>
+    <circle cx="486" cy="458" r="5"/>
+  </g>
+  <g fill="#FBF5E7">
+    <circle cx="152" cy="446" r="3.6"/>
+    <circle cx="456" cy="130" r="3.6"/>
+  </g>
+</svg>

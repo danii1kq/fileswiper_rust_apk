@@ -1,0 +1,115 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="300" height="400" viewBox="0 0 600 800">
+  <defs>
+    <linearGradient id="desk" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0" stop-color="#DEE5EE"/>
+      <stop offset="1" stop-color="#C7D3E2"/>
+    </linearGradient>
+    <clipPath id="avatar">
+      <circle cx="162" cy="160" r="52"/>
+    </clipPath>
+    <clipPath id="side">
+      <path d="M96 52 H238 V748 H96 Q86 748 86 738 V62 Q86 52 96 52 Z"/>
+    </clipPath>
+  </defs>
+  <rect width="600" height="800" fill="url(#desk)"/>
+  <path d="M0 0 L190 0 L40 800 L0 800 Z" fill="#FFFFFF" opacity=".16"/>
+  <path d="M104 62 H476 L522 108 V746 Q522 756 512 756 H104 Q94 756 94 746 V72 Q94 62 104 62 Z" fill="#6F7C8C" opacity=".22"/>
+  <path d="M96 52 H468 L514 98 V738 Q514 748 504 748 H96 Q86 748 86 738 V62 Q86 52 96 52 Z" fill="#FCFDFB"/>
+  <path d="M96 52 H238 V748 H96 Q86 748 86 738 V62 Q86 52 96 52 Z" fill="#2F5064"/>
+  <path d="M468 52 L514 98 H478 Q468 98 468 88 Z" fill="#EBEFF3"/>
+  <path d="M468 52 L514 98" fill="none" stroke="#D5DDE6" stroke-width="2.5"/>
+  <g clip-path="url(#avatar)">
+    <rect x="108" y="106" width="108" height="110" fill="#EFE2CC"/>
+    <path d="M116 224 Q162 186 208 224 V220 H116 Z" fill="#D98A64"/>
+    <rect x="150" y="180" width="24" height="26" fill="#C98E6A"/>
+    <circle cx="162" cy="154" r="21" fill="#C98E6A"/>
+    <path d="M140 156 Q138 128 162 128 Q186 128 184 156 Q176 140 162 140 Q148 140 140 156 Z" fill="#2A2024"/>
+  </g>
+  <circle cx="162" cy="160" r="54" fill="none" stroke="#E8C27A" stroke-width="3" opacity=".8"/>
+  <rect x="116" y="246" width="58" height="8" rx="4" fill="#E8B65E"/>
+  <rect x="116" y="266" width="94" height="7" rx="3.5" fill="#D6E1E5" opacity=".8"/>
+  <rect x="116" y="284" width="76" height="7" rx="3.5" fill="#D6E1E5" opacity=".8"/>
+  <rect x="116" y="302" width="88" height="7" rx="3.5" fill="#D6E1E5" opacity=".8"/>
+  <rect x="116" y="320" width="68" height="7" rx="3.5" fill="#D6E1E5" opacity=".8"/>
+  <rect x="116" y="378" width="64" height="8" rx="4" fill="#E8B65E"/>
+  <g fill="#456A7E">
+    <rect x="116" y="400" width="94" height="7" rx="3.5"/>
+    <rect x="116" y="422" width="94" height="7" rx="3.5"/>
+    <rect x="116" y="444" width="94" height="7" rx="3.5"/>
+    <rect x="116" y="466" width="94" height="7" rx="3.5"/>
+    <rect x="116" y="488" width="94" height="7" rx="3.5"/>
+  </g>
+  <g fill="#EAF0F0">
+    <rect x="116" y="400" width="78" height="7" rx="3.5"/>
+    <rect x="116" y="422" width="58" height="7" rx="3.5"/>
+    <rect x="116" y="444" width="86" height="7" rx="3.5"/>
+    <rect x="116" y="466" width="46" height="7" rx="3.5"/>
+    <rect x="116" y="488" width="68" height="7" rx="3.5"/>
+  </g>
+  <rect x="116" y="550" width="70" height="8" rx="4" fill="#E8B65E"/>
+  <rect x="116" y="570" width="84" height="7" rx="3.5" fill="#D6E1E5" opacity=".8"/>
+  <rect x="116" y="588" width="64" height="7" rx="3.5" fill="#D6E1E5" opacity=".8"/>
+  <g clip-path="url(#side)" fill="none" stroke="#E8B65E" opacity=".22">
+    <circle cx="162" cy="742" r="100" stroke-width="3"/>
+    <circle cx="162" cy="742" r="70" stroke-width="3"/>
+  </g>
+  <rect x="264" y="96" width="184" height="18" rx="5" fill="#223648"/>
+  <rect x="264" y="126" width="116" height="10" rx="5" fill="#E0A35C"/>
+  <path d="M264 154 H484" fill="none" stroke="#D9DEE2" stroke-width="3"/>
+  <rect x="264" y="172" width="216" height="8" rx="4" fill="#C4CDD4"/>
+  <rect x="264" y="190" width="196" height="8" rx="4" fill="#C4CDD4"/>
+  <rect x="264" y="208" width="148" height="8" rx="4" fill="#C4CDD4"/>
+  <rect x="264" y="250" width="6" height="14" rx="3" fill="#E0A35C"/>
+  <rect x="280" y="252" width="106" height="10" rx="5" fill="#2F5064"/>
+  <path d="M274 284 V456" fill="none" stroke="#C9D3D9" stroke-width="3"/>
+  <g>
+    <circle cx="274" cy="296" r="6" fill="#2F5064"/>
+    <rect x="292" y="288" width="136" height="10" rx="5" fill="#334A5B"/>
+    <rect x="434" y="290" width="46" height="8" rx="4" fill="#E0A35C"/>
+    <rect x="292" y="310" width="186" height="7" rx="3.5" fill="#C9D2D9"/>
+    <rect x="292" y="326" width="158" height="7" rx="3.5" fill="#C9D2D9"/>
+  </g>
+  <g>
+    <circle cx="274" cy="366" r="6" fill="#2F5064"/>
+    <rect x="292" y="358" width="118" height="10" rx="5" fill="#334A5B"/>
+    <rect x="440" y="360" width="40" height="8" rx="4" fill="#E0A35C"/>
+    <rect x="292" y="380" width="178" height="7" rx="3.5" fill="#C9D2D9"/>
+    <rect x="292" y="396" width="140" height="7" rx="3.5" fill="#C9D2D9"/>
+  </g>
+  <g>
+    <circle cx="274" cy="436" r="6" fill="#2F5064"/>
+    <rect x="292" y="428" width="146" height="10" rx="5" fill="#334A5B"/>
+    <rect x="434" y="430" width="46" height="8" rx="4" fill="#E0A35C"/>
+    <rect x="292" y="450" width="164" height="7" rx="3.5" fill="#C9D2D9"/>
+  </g>
+  <rect x="264" y="492" width="6" height="14" rx="3" fill="#E0A35C"/>
+  <rect x="280" y="494" width="84" height="10" rx="5" fill="#2F5064"/>
+  <circle cx="274" cy="530" r="6" fill="#2F5064"/>
+  <rect x="292" y="522" width="126" height="10" rx="5" fill="#334A5B"/>
+  <rect x="438" y="524" width="42" height="8" rx="4" fill="#E0A35C"/>
+  <rect x="292" y="544" width="168" height="7" rx="3.5" fill="#C9D2D9"/>
+  <rect x="292" y="560" width="130" height="7" rx="3.5" fill="#C9D2D9"/>
+  <rect x="264" y="600" width="6" height="14" rx="3" fill="#E0A35C"/>
+  <rect x="280" y="602" width="120" height="10" rx="5" fill="#2F5064"/>
+  <g fill="#E6EDF1">
+    <rect x="264" y="630" width="72" height="24" rx="12"/>
+    <rect x="344" y="630" width="84" height="24" rx="12"/>
+    <rect x="436" y="630" width="48" height="24" rx="12"/>
+    <rect x="264" y="662" width="62" height="24" rx="12"/>
+    <rect x="334" y="662" width="78" height="24" rx="12"/>
+    <rect x="420" y="662" width="64" height="24" rx="12"/>
+  </g>
+  <g fill="#56788A">
+    <rect x="276" y="639" width="48" height="6" rx="3"/>
+    <rect x="356" y="639" width="58" height="6" rx="3"/>
+    <rect x="448" y="639" width="24" height="6" rx="3"/>
+    <rect x="276" y="671" width="38" height="6" rx="3"/>
+    <rect x="346" y="671" width="52" height="6" rx="3"/>
+    <rect x="432" y="671" width="40" height="6" rx="3"/>
+  </g>
+  <path d="M264 706 H484" fill="none" stroke="#E1E6EA" stroke-width="2.5"/>
+  <rect x="264" y="718" width="80" height="6" rx="3" fill="#CDD5DB"/>
+  <circle cx="456" cy="721" r="3.5" fill="#C4CDD4"/>
+  <circle cx="466" cy="721" r="3.5" fill="#C4CDD4"/>
+  <circle cx="476" cy="721" r="3.5" fill="#C4CDD4"/>
+</svg>

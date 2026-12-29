@@ -2,6 +2,7 @@ import { Button } from "nsh/base";
 import { Image, reduceMotion, signal, Text, View, windowSize, type GestureResponderEvent } from "nsh";
 import { families, size, swipe, title, type FileRow, type Verdict } from "../session";
 import { Action, duration, motion, Note } from "./controls";
+import { Sample } from "./samples";
 
 export function Preview(p: {item:FileRow; sample:boolean; content:string; zoom?:boolean}) {
   return <View class="flex-1 min-h-32 rounded-[20px] bg-card overflow-hidden justify-center items-center">
@@ -16,7 +17,7 @@ export function Preview(p: {item:FileRow; sample:boolean; content:string; zoom?:
           fadeDuration={duration(motion.fade)}/>
       </If>
     }>
-      <Text class="text-xl font-semibold text-foreground">{p.item.name}</Text>
+      <Sample index={p.item.index} family={p.item.family}/>
     </If>
   </View>;
 }
@@ -27,6 +28,7 @@ export function Deck(p: {
 }) {
   const offset = signal(0), dragging = signal(false), armed = signal<Verdict|null>(null);
   const exiting = signal(false);
+  const instant = signal(false);
   let width = 0, start: {x:number;y:number;id:number;index:number}|undefined;
   function cancel() {
     start = undefined;
@@ -41,9 +43,11 @@ export function Deck(p: {
     armed.set(null);
     start = undefined;
     offset.set(v==="skip" ? 0 : (v==="mark" ? -1 : 1) * (width+40));
-    await p.decide(v);
+    const saved = await p.decide(v);
+    instant.set(saved);
     exiting.set(false);
     cancel();
+    if (saved) requestAnimationFrame(()=>instant.set(false));
   }
   function move(e: GestureResponderEvent, release: boolean) {
     if (!start || e.identifier!==start.id || e.touches.length>1 || p.item.index!==start.index) {
@@ -78,7 +82,7 @@ export function Deck(p: {
       onTouchMove={e=>move(e,false)} onTouchEnd={e=>move(e,true)} onTouchCancel={cancel}>
       <View class="flex-1" style={{
         transform:[{translateX:offset()},{rotate:`${reduceMotion()?0:Math.min(4,Math.max(-4,offset()/36))}deg`}],
-        transitionProperty:"transform",transitionDuration:dragging()?0:duration(motion.exit),
+        transitionProperty:"transform",transitionDuration:dragging() || instant()?0:duration(motion.exit),
       }}>
         <Button class="flex-1" accessibilityLabel={`Подробнее: ${p.item.name}`} onPress={()=>{
           if (!dragging() && !exiting() && !p.busy) p.inspect();
