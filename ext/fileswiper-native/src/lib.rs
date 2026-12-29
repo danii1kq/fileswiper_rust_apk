@@ -51,6 +51,24 @@ impl Library {
         #[cfg(target_os = "android")]
         let mode = this.with(|library| library.mode.clone());
         #[cfg(target_os = "android")]
+        let request = if let Some(id) = request.strip_prefix("viewer:") {
+            if mode != "selected" {
+                return Err("source".into());
+            }
+            let index: usize = id.parse().map_err(|_| "index")?;
+            let item = {
+                let state = handle.try_lock().map_err(|_| "busy")?;
+                if revision != state.revision {
+                    return Err("stale".into());
+                }
+                state.items.get(index).ok_or("missing")?.clone()
+            };
+            android::open_in_viewer(item).await?;
+            "load".to_owned()
+        } else {
+            request
+        };
+        #[cfg(target_os = "android")]
         let picked = match request.strip_prefix("pick:") {
             Some(family) if mode == "selected" => Some(android::pick(family.into()).await?),
             _ => None,

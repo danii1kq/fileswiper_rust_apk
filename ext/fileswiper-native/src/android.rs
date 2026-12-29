@@ -194,6 +194,62 @@ pub fn preview(item: &Item) -> Option<String> {
     with_env_quiet(|env| preview_inner(env, ctx, item)).flatten()
 }
 
+/// The user chooses the external viewer. Only this file receives a read grant.
+pub async fn open_in_viewer(item: Item) -> Result<(), String> {
+    let started =
+        nsh_core::prelude::blocking(move || {
+            let current = refresh(std::slice::from_ref(&item));
+            if current.first() != Some(&item) {
+                return None;
+            }
+            with_env_quiet(|env| {
+                let context = context_obj(android_context()?);
+                let resolver = resolver_for(env, &context)?;
+                let (uri, _) = parse_content_uri(env, &item.id)?;
+                let mime = mime_type(env, &resolver, &uri)?;
+                if !["audio/", "video/", "image/"]
+                    .iter()
+                    .any(|p| mime.starts_with(p))
+                    && !matches!(mime.as_str(), "application/pdf" | "text/plain")
+                {
+                    return None;
+                }
+                let action = env.new_string("android.intent.action.VIEW").ok()?;
+                let intent = env
+                    .new_object(
+                        "android/content/Intent",
+                        "(Ljava/lang/String;)V",
+                        &[JValue::Object(&action)],
+                    )
+                    .ok()?;
+                let kind = env.new_string(mime).ok()?;
+                env.call_method(
+                    &intent,
+                    "setDataAndType",
+                    "(Landroid/net/Uri;Ljava/lang/String;)Landroid/content/Intent;",
+                    &[JValue::Object(&uri), JValue::Object(&kind)],
+                )
+                .ok()?;
+                env.call_method(
+                    &intent,
+                    "addFlags",
+                    "(I)Landroid/content/Intent;",
+                    &[JValue::Int(FLAG_GRANT_READ_URI_PERMISSION)],
+                )
+                .ok()?;
+                let chooser = env.call_static_method("android/content/Intent","createChooser",
+                "(Landroid/content/Intent;Ljava/lang/CharSequence;)Landroid/content/Intent;",
+                &[JValue::Object(&intent),JValue::Object(&JObject::null())]).ok()?.l().ok()?;
+                Some(activity::start_for_result(env, &chooser))
+            })
+            .flatten()
+        })
+        .await
+        .map_err(|_| "worker")?
+        .ok_or("unavailable")?;
+    started.await.map(|_| ()).map_err(|_| "viewer".into())
+}
+
 /// The app's `noBackupFilesDir`, where private indexes and drafts belong.
 pub fn private_dir() -> Option<PathBuf> {
     let ctx = android_context()?;
@@ -1727,7 +1783,7 @@ fn clear(env: &mut JNIEnv<'_>) {
 
 fn clean_name(name: Option<&str>) -> String {
     let Some(name) = name else {
-        return "Untitled".to_string();
+        return "Без названия".to_string();
     };
     let mut out = String::new();
     for ch in name.chars().take(MAX_NAME_CHARS) {
@@ -1739,7 +1795,7 @@ fn clean_name(name: Option<&str>) -> String {
     }
     let trimmed = out.trim();
     if trimmed.is_empty() {
-        "Untitled".to_string()
+        "Без названия".to_string()
     } else {
         trimmed.to_string()
     }

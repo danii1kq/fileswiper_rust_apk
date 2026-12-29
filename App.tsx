@@ -63,6 +63,11 @@ function App() {
     } catch {
       busy.set(false);
       if (typeof request==="string" && request.startsWith("pick:")) hidden.set(false);
+      if (typeof request==="string" && request.startsWith("viewer:")) {
+        error.set("Не удалось открыть файл. Проверьте доступ и наличие подходящего приложения.");
+        retry = ()=>void run("load",()=>page.set("home"));
+        return false;
+      }
       error.set(typeof request==="string" && request.startsWith("pick:")?"Выбор недоступен или отменён. Выберите файл на Android.":"Не удалось обновить данные. Проверьте доступ и свободное место.");
       retry = ()=>void run(request,then,target);
       return false;
@@ -240,6 +245,10 @@ function App() {
             <Text class="text-xl font-semibold text-foreground">{item().name}</Text>
             <Note text={`${families[item().family]} · ${item().album} · ${title(item().month,[])} · ${size(item().size)}`}/>
             <If when={preview().startsWith("data:image/")}><Action label={zoom()?"Вписать":"Увеличить"} press={()=>zoom.set(!zoom())}/></If>
+            <If when={mode()==="selected"}>
+              <Note text="Выбранное приложение получит доступ на чтение только к этому файлу."/>
+              <Action label="Открыть в другом приложении" disabled={busy()} press={()=>void run(`viewer:${item().index}`,()=>page.set(current()?"deck":"home"))}/>
+            </If>
           </View>}
         </If>
         <If when={page()==="review"}>
