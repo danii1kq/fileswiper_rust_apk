@@ -4,9 +4,9 @@ use std::sync::{Arc, Mutex};
 
 #[cfg(target_os = "android")]
 mod android;
-
 pub mod catalog;
-pub mod fixtures;
+#[cfg(test)]
+mod fixtures;
 pub mod ledger;
 pub mod model;
 pub mod review;
@@ -17,31 +17,21 @@ fn native(registry: &mut Registry) {
     registry.class::<Library>();
 }
 
-/// One isolated review library. Only display metadata crosses the bridge.
+/// The active device or manual selection. File URIs stay in Rust.
 #[class]
+#[derive(Default)]
 pub struct Library {
     state: Arc<Mutex<Review>>,
-    #[cfg(target_os = "android")]
-    mode: String,
 }
 
 #[class]
 impl Library {
-    /// Creates a three-card exercise, a sample library, or the selected files library.
-    pub fn new(mode: String) -> Self {
-        let state = match mode.as_str() {
-            "practice" => Review::samples(3),
-            "demo" => Review::samples(20),
-            _ => Review::default(),
-        };
-        Self {
-            state: Arc::new(Mutex::new(state)),
-            #[cfg(target_os = "android")]
-            mode,
-        }
+    /// Opens an empty session. Loading never launches a permission prompt.
+    pub fn new() -> Self {
+        Self::default()
     }
 
-    /// Applies one command to the displayed revision and returns a sanitized view.
+    /// Serializes commands against the currently displayed revision.
     pub async fn run(
         this: Instance<Self>,
         revision: u32,
@@ -49,124 +39,141 @@ impl Library {
     ) -> Result<String, String> {
         let handle = this.with(|library| library.state.clone());
         #[cfg(target_os = "android")]
-        let mode = this.with(|library| library.mode.clone());
-        #[cfg(target_os = "android")]
-        let request = if let Some(id) = request.strip_prefix("viewer:") {
-            if mode != "selected" {
-                return Err("source".into());
-            }
-            let index: usize = id.parse().map_err(|_| "index")?;
-            let item = {
-                let state = handle.try_lock().map_err(|_| "busy")?;
-                if revision != state.revision {
-                    return Err("stale".into());
-                }
-                state.items.get(index).ok_or("missing")?.clone()
-            };
-            android::open_in_viewer(item).await?;
-            "load".to_owned()
-        } else {
-            request
-        };
-        #[cfg(target_os = "android")]
-        let picked = match request.strip_prefix("pick:") {
-            Some(family) if mode == "selected" => Some(android::pick(family.into()).await?),
-            _ => None,
-        };
-        blocking(move || {
-            let mut state = handle.lock().map_err(|_| "storage")?;
-            #[cfg(target_os = "android")]
-            let zone = android::zone();
-            #[cfg(not(target_os = "android"))]
-            let zone = String::from("UTC");
-            #[cfg(target_os = "android")]
-            let db = if mode == "practice" {
-                None
-            } else {
-                let path = android::private_dir()
-                    .ok_or("storage")?
-                    .join("fileswiper.db");
-                Some(store::Store::open(&path)?)
-            };
-            if request == "load" {
-                #[cfg(target_os = "android")]
-                if let Some(db) = &db {
-                    let mut loaded: Review = db.read(&mode)?;
-                    if mode == "demo" && loaded.revision == 0 {
-                        loaded = Review::samples(20);
+        {
+            let mut picked = None;
+            let mut command = request.as_str();
+            if command == "request" {
+                android::device::request().await?;
+                command = "load";
+            } else if command == "pick" {
+                picked = Some(android::pick("document".into()).await?);
+                command = "load";
+            } else if let Some(id) = command.strip_prefix("viewer:") {
+                let (item, device) = {
+                    let state = handle.try_lock().map_err(|_| "busy")?;
+                    if revision != state.revision {
+                        return Err("stale".into());
                     }
-                    loaded.recover();
-                    if mode == "selected" {
-                        let rows = android::refresh(&loaded.items);
-                        if rows != loaded.items {
-                            let old = loaded.revision;
-                            loaded.replace_selected(rows);
-                            loaded.revision = old.checked_add(1).ok_or("revision")?;
-                            db.save(&mode, old, &loaded)?;
-                        }
+                    (
+                        state.item(id.parse().map_err(|_| "index")?)?.clone(),
+                        state.device,
+                    )
+                };
+                android::open_in_viewer(item, device).await?;
+                command = "load";
+            }
+            let command = command.to_owned();
+            blocking(move || {
+                let mut state = handle.lock().map_err(|_| "busy")?;
+                let zone = android::zone();
+                let db = store::Store::open(
+                    &android::private_dir()
+                        .ok_or("storage")?
+                        .join("fileswiper.db"),
+                )?;
+                let granted = android::device::granted();
+                let device = granted && picked.as_ref().is_none_or(Vec::is_empty);
+                let scope = if device { "device" } else { "selected" };
+                let mut next;
+                if command == "load" {
+                    if !granted {
+                        db.forget("device")?;
                     }
-                    *state = loaded;
+                    next = db.read::<Review>(scope)?;
+                    let files = if device {
+                        android::device::scan()?
+                    } else {
+                        let mut rows = picked.unwrap_or_default();
+                        rows.extend(android::refresh(&next.items));
+                        rows
+                    };
+                    next.replace(files, device, &zone);
+                } else {
+                    if revision != state.revision {
+                        return Err("stale".into());
+                    }
+                    if state.device && !granted {
+                        db.forget("device")?;
+                        *state = Review::default();
+                        return Err("revoked".into());
+                    }
+                    next = state.clone();
+                    if command == "disconnect" && !state.device {
+                        next.replace(Vec::new(), false, &zone);
+                    } else {
+                        next.apply(
+                            serde_json::from_str(&command).map_err(|_| "command")?,
+                            &zone,
+                        )?;
+                    }
                 }
-                return Ok(state.view(&zone).to_string());
-            }
-            if revision != state.revision {
-                return Err("stale".into());
-            }
-            let mut next = state.clone();
-            let updated = revision.checked_add(1).ok_or("revision")?;
-            match request.as_str() {
-                #[cfg(target_os = "android")]
-                "disconnect" if mode == "selected" => next = Review::default(),
-                #[cfg(target_os = "android")]
-                _ if picked.is_some() => {
-                    let mut rows = picked.unwrap_or_default();
-                    rows.extend(android::refresh(&state.items));
-                    next.replace_selected(rows);
-                }
-                _ => {
-                    next.revision = updated;
-                    next.apply(
-                        serde_json::from_str(&request).map_err(|_| "command")?,
-                        &zone,
-                    )?;
-                }
-            }
-            next.revision = updated;
-            #[cfg(target_os = "android")]
-            if let Some(db) = db {
-                db.save(&mode, revision, &next)?;
-                if request == "disconnect" {
+                let source = if next.device { "device" } else { "selected" };
+                save(&db, source, &mut next)?;
+                if command == "disconnect" {
                     android::disconnect(&state.items);
                 }
+                let result = if next.pending() {
+                    // The exact reviewed set is durable before the first system write.
+                    *state = next.clone();
+                    let counts = next.commit_trash(android::device::trash, &zone);
+                    save(&db, source, &mut next)?;
+                    Some(counts)
+                } else {
+                    None
+                };
+                *state = next;
+                let mut view = state.view(&zone);
+                if let Some((confirmed, failed)) = result {
+                    view["confirmed"] = confirmed.into();
+                    view["failed"] = failed.into();
+                }
+                Ok(view.to_string())
+            })
+            .await
+            .map_err(|_| "worker")?
+        }
+        #[cfg(not(target_os = "android"))]
+        {
+            let mut state = handle.lock().map_err(|_| "busy")?;
+            if request == "load" {
+                state.replace(Vec::new(), false, "UTC");
+            } else if revision == state.revision {
+                return Err("android".into());
+            } else {
+                return Err("stale".into());
             }
-            *state = next;
-            Ok(state.view(&zone).to_string())
-        })
-        .await
-        .map_err(|_| "worker")?
+            Ok(state.view("UTC").to_string())
+        }
     }
 
-    /// Returns a bounded preview for the card at this revision, never the original URI.
+    /// Returns a bounded image or text preview after rechecking the file version.
     pub async fn preview(this: Instance<Self>, revision: u32, index: u32) -> Option<String> {
         let handle = this.with(|library| library.state.clone());
         blocking(move || {
-            let item = {
+            let (item, device) = {
                 let state = handle.lock().ok()?;
-                if state.revision != revision {
+                if revision != state.revision {
                     return None;
                 }
-                state.items.get(index as usize)?.clone()
+                (state.item(index as usize).ok()?.clone(), state.device)
             };
-            if item.capability != model::Capability::ViewOnly {
-                return None;
-            }
             #[cfg(target_os = "android")]
-            return android::preview(&item);
+            return android::preview(&item, device);
             #[cfg(not(target_os = "android"))]
-            None
+            {
+                let _ = (item, device);
+                None
+            }
         })
         .await
         .ok()
         .flatten()
     }
+}
+
+#[cfg(target_os = "android")]
+fn save(db: &store::Store, scope: &str, state: &mut Review) -> Result<(), String> {
+    let old = state.revision;
+    state.revision = old.checked_add(1).ok_or("revision")?;
+    db.save(scope, old, state)
 }

@@ -1,9 +1,5 @@
-//! Read-only Android file selection (SAF) and bounded previews.
-//!
-//! This module deliberately uses `ACTION_OPEN_DOCUMENT` only. No runtime
-//! permission is requested, no write URI permission is taken, no original is
-//! modified and no network or upload path is used. Selected content URIs are
-//! returned as `Item::id`; callers must keep them inside the native layer.
+//! Read-only SAF selection and bounded previews. MediaStore access is separate.
+pub mod device;
 
 use base64::Engine;
 use std::collections::HashSet;
@@ -190,16 +186,23 @@ pub fn disconnect(items: &[Item]) {
 /// Returns a bounded preview for `item`: an image data URI (JPEG or first PDF
 /// page) or a plain text excerpt. Returns `None` for audio, unsupported
 /// formats, revoked access or a changed item version.
-pub fn preview(item: &Item) -> Option<String> {
+pub fn preview(item: &Item, device: bool) -> Option<String> {
+    if device && !device::matches(item) {
+        return None;
+    }
     let ctx = android_context()?;
-    with_env_quiet(|env| preview_inner(env, ctx, item)).flatten()
+    with_env_quiet(|env| preview_inner(env, ctx, item, device)).flatten()
 }
 
 /// The user chooses the external viewer. Only this file receives a read grant.
-pub async fn open_in_viewer(item: Item) -> Result<(), String> {
+pub async fn open_in_viewer(item: Item, device: bool) -> Result<(), String> {
     let started = nsh_core::prelude::blocking(move || {
-        let current = refresh(std::slice::from_ref(&item));
-        if current.first() != Some(&item) {
+        let valid = if device {
+            device::matches(&item)
+        } else {
+            refresh(std::slice::from_ref(&item)).first() == Some(&item)
+        };
+        if !valid {
             return None;
         }
         with_env_quiet(|env| {
@@ -524,13 +527,21 @@ fn load_item_for_uri_string(
     let Some((uri, authority)) = parse_content_uri(env, raw) else {
         return Ok(None);
     };
+    let pid = env
+        .call_static_method("android/os/Process", "myPid", "()I", &[])?
+        .i()?;
+    let uid = env
+        .call_static_method("android/os/Process", "myUid", "()I", &[])?
+        .i()?;
     let permitted = env
         .call_method(
             context,
-            "checkCallingOrSelfUriPermission",
-            "(Landroid/net/Uri;I)I",
+            "checkUriPermission",
+            "(Landroid/net/Uri;III)I",
             &[
                 JValue::Object(&uri),
+                JValue::Int(pid),
+                JValue::Int(uid),
                 JValue::Int(FLAG_GRANT_READ_URI_PERMISSION),
             ],
         )?
@@ -564,6 +575,13 @@ fn load_item_for_uri_string(
     let album_id = album_id_for(&authority, parent);
     let album = album_label(&authority, parent);
 
+    let mime = mime_type(env, resolver, &uri).unwrap_or_default();
+    let family = match mime.split('/').next() {
+        Some("image") => "photo",
+        Some("video") => "video",
+        Some("audio") => "audio",
+        _ => family,
+    };
     Ok(Some(Item {
         id: raw.to_string(),
         version,
@@ -949,31 +967,71 @@ fn preview_inner<'local>(
     env: &mut JNIEnv<'local>,
     ctx: ndk_context::AndroidContext,
     item: &Item,
+    device: bool,
 ) -> Option<String> {
     let context = context_obj(ctx);
     let resolver = resolver_for(env, &context)?;
 
     // Revalidate access and version so a revoked or changed item is never
     // previewed from stale metadata.
-    let current = env
-        .with_local_frame(24, |env| {
-            load_item_for_uri_string(env, &context, &resolver, &item.id, &item.family)
-        })
-        .ok()
-        .flatten()?;
-    if current.version != item.version {
-        return None;
+    if !device {
+        let current = env
+            .with_local_frame(24, |env| {
+                load_item_for_uri_string(env, &context, &resolver, &item.id, &item.family)
+            })
+            .ok()
+            .flatten()?;
+        if current.version != item.version {
+            return None;
+        }
     }
 
     let (uri, _) = parse_content_uri(env, &item.id)?;
     let mime = mime_type(env, &resolver, &uri);
-    match classify_preview(item, mime.as_deref()) {
-        PreviewKind::Image => preview_image(env, &resolver, &uri, &current),
+    let kind = classify_preview(item, mime.as_deref());
+    if device && matches!(kind, PreviewKind::Image | PreviewKind::Video) {
+        // Let MediaStore subsample large camera originals and reuse its thumbnails.
+        let result = media_thumbnail(env, &resolver, &uri);
+        clear(env);
+        if let Ok(Some(data)) = result {
+            return Some(data);
+        }
+    }
+    match kind {
+        PreviewKind::Image => preview_image(env, &resolver, &uri, item),
         PreviewKind::Pdf => preview_pdf(env, &resolver, &uri),
         PreviewKind::Text => preview_text(env, &resolver, &uri),
         PreviewKind::Video => preview_video(env, &context, &resolver, &uri),
         PreviewKind::None => None,
     }
+}
+
+fn media_thumbnail(
+    env: &mut JNIEnv<'_>,
+    resolver: &JObject<'_>,
+    uri: &JObject<'_>,
+) -> nsh::jni::errors::Result<Option<String>> {
+    if env
+        .get_static_field("android/os/Build$VERSION", "SDK_INT", "I")?
+        .i()?
+        < 29
+    {
+        return Ok(None);
+    }
+    let size = env.new_object(
+        "android/util/Size",
+        "(II)V",
+        &[JValue::Int(MAX_IMAGE_DIM), JValue::Int(MAX_IMAGE_DIM)],
+    )?;
+    let bitmap=env.call_method(resolver,"loadThumbnail",
+        "(Landroid/net/Uri;Landroid/util/Size;Landroid/os/CancellationSignal;)Landroid/graphics/Bitmap;",
+        &[JValue::Object(uri),JValue::Object(&size),JValue::Object(&JObject::null())])?.l()?;
+    if bitmap.is_null() {
+        return Ok(None);
+    }
+    let preview = bitmap_to_data_uri(env, &bitmap);
+    recycle_quiet(env, &bitmap);
+    Ok(preview)
 }
 
 #[derive(Clone, Copy, PartialEq, Eq)]
