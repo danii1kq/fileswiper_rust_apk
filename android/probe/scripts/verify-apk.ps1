@@ -104,18 +104,20 @@ $zip = [IO.Compression.ZipFile]::OpenRead($Apk)
 try {
     $dexEntries = @($zip.Entries | Where-Object { $_.FullName -match '^classes\d*\.dex$' })
     Check ($dexEntries.Count -ge 1) "APK contains classes dex"
-    $dexBlob = New-Object System.Text.StringBuilder
+    $dexDump = Join-Path (Split-Path $aapt2) 'dexdump.exe'
+    $classes = @{}
     foreach ($entry in $dexEntries) {
-        $stream = $entry.Open()
-        $memory = New-Object IO.MemoryStream
-        $stream.CopyTo($memory)
-        $stream.Dispose()
-        $bytes = $memory.ToArray()
-        $memory.Dispose()
-        [void]$dexBlob.Append([Text.Encoding]::ASCII.GetString($bytes))
-        [IO.File]::WriteAllBytes((Join-Path $verifyDir $entry.FullName), $bytes)
+        $file = Join-Path $verifyDir $entry.FullName
+        [IO.Compression.ZipFileExtensions]::ExtractToFile($entry, $file, $true)
+        & $dexDump $file | ForEach-Object {
+            if ($_ -match "Class descriptor\s*:\s*'([^']+)'") {
+                $classes[$Matches[1]] = $entry.FullName
+            }
+        }
+        if ($LASTEXITCODE) { throw "Cannot inspect $file" }
     }
-    $dexText = $dexBlob.ToString()
+    # NSH can package the AAR in classes2.dex. Android API 26 supports multidex.
+    Check ($classes.ContainsKey("Lcom/longbridge/nsh/AppActivity;")) "dex defines NSH AppActivity"
     foreach ($cls in @(
             "ProbeInitProvider",
             "ProbeBridge",
@@ -123,7 +125,7 @@ try {
             "TrashCoordinator",
             "TrashRequestActivity",
             "SafDocuments")) {
-        Check ($dexText.Contains("L$($helper.Replace('.', '/'))/$cls;")) "dex defines $helper.$cls"
+        Check ($classes.ContainsKey("L$($helper.Replace('.', '/'))/$cls;")) "dex defines $helper.$cls"
     }
 
     $libEntries = @($zip.Entries | Where-Object { $_.FullName -match '^lib/([^/]+)/libnsh\.so$' })
@@ -143,7 +145,6 @@ try {
         }
     }
     Write-Host ("INFO: ABIs: " + (($libEntries | ForEach-Object { $_.FullName -replace '^lib/([^/]+)/.*$', '$1' }) -join ", "))
-    Check ($dexEntries.Count -eq 1) "APK has a single classes.dex (NSH android.libraries follows one dex layout)"
 } finally {
     $zip.Dispose()
 }
