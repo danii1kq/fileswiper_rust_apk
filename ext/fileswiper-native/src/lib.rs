@@ -17,7 +17,7 @@ fn native(registry: &mut Registry) {
     registry.class::<Library>();
 }
 
-/// The active device or manual selection. File URIs stay in Rust.
+/// The active device or manual selection. Only playback needs a media URI.
 #[class]
 #[derive(Default)]
 pub struct Library {
@@ -146,29 +146,66 @@ impl Library {
         }
     }
 
-    /// Returns a bounded image or text preview after rechecking the file version.
-    pub async fn preview(this: Instance<Self>, revision: u32, index: u32) -> Option<String> {
+    /// Summarizes the current file type without exposing individual files.
+    pub async fn periods(this: Instance<Self>, revision: u32) -> Result<String, String> {
         let handle = this.with(|library| library.state.clone());
         blocking(move || {
-            let (item, device) = {
-                let state = handle.lock().ok()?;
-                if revision != state.revision {
-                    return None;
-                }
-                (state.item(index as usize).ok()?.clone(), state.device)
-            };
-            #[cfg(target_os = "android")]
-            return android::preview(&item, device);
-            #[cfg(not(target_os = "android"))]
-            {
-                let _ = (item, device);
-                None
+            let state = handle.lock().map_err(|_| "busy")?;
+            if revision != state.revision {
+                return Err("stale".into());
             }
+            #[cfg(target_os = "android")]
+            let zone = android::zone();
+            #[cfg(not(target_os = "android"))]
+            let zone = "UTC";
+            serde_json::to_string(&state.periods(zone.as_ref())).map_err(|_| "periods".into())
         })
         .await
-        .ok()
-        .flatten()
+        .map_err(|_| "worker")?
     }
+
+    /// A bounded thumbnail or text excerpt for the swipe card.
+    pub async fn preview(this: Instance<Self>, revision: u32, index: u32) -> Option<String> {
+        read_file(this, revision, index, None).await
+    }
+
+    /// Reads a viewer page or validates the current file for native playback.
+    pub async fn inspect(
+        this: Instance<Self>,
+        revision: u32,
+        index: u32,
+        page: u32,
+    ) -> Option<String> {
+        read_file(this, revision, index, Some(page)).await
+    }
+}
+
+async fn read_file(
+    this: Instance<Library>,
+    revision: u32,
+    index: u32,
+    page: Option<u32>,
+) -> Option<String> {
+    let handle = this.with(|library| library.state.clone());
+    blocking(move || {
+        let (item, device) = {
+            let state = handle.lock().ok()?;
+            if revision != state.revision {
+                return None;
+            }
+            (state.item(index as usize).ok()?.clone(), state.device)
+        };
+        #[cfg(target_os = "android")]
+        return android::preview(&item, device, page);
+        #[cfg(not(target_os = "android"))]
+        {
+            let _ = (item, device, page);
+            None
+        }
+    })
+    .await
+    .ok()
+    .flatten()
 }
 
 #[cfg(target_os = "android")]

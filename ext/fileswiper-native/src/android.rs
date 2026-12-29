@@ -33,6 +33,8 @@ const MAX_IMAGE_DIM: i32 = 960;
 const MAX_PDF_DIM: i32 = 900;
 const MAX_VIDEO_DIM: i32 = 720;
 const MAX_PREVIEW_JPEG_BYTES: usize = 256 * 1024;
+const VIEWER_DIM: i32 = 2048;
+const VIEWER_TEXT_BYTES: usize = 128 * 1024;
 
 const QUERY_SIG: &str = "(Landroid/net/Uri;[Ljava/lang/String;Ljava/lang/String;[Ljava/lang/String;Ljava/lang/String;)Landroid/database/Cursor;";
 const OPEN_INPUT_SIG: &str = "(Landroid/net/Uri;)Ljava/io/InputStream;";
@@ -183,15 +185,14 @@ pub fn disconnect(items: &[Item]) {
     });
 }
 
-/// Returns a bounded preview for `item`: an image data URI (JPEG or first PDF
-/// page) or a plain text excerpt. Returns `None` for audio, unsupported
-/// formats, revoked access or a changed item version.
-pub fn preview(item: &Item, device: bool) -> Option<String> {
+/// Returns a small card preview, or structured viewer data for a requested page.
+/// Both paths check access and version before reading the provider.
+pub fn preview(item: &Item, device: bool, page: Option<u32>) -> Option<String> {
     if device && !device::matches(item) {
         return None;
     }
     let ctx = android_context()?;
-    with_env_quiet(|env| preview_inner(env, ctx, item, device)).flatten()
+    with_env_quiet(|env| preview_inner(env, ctx, item, device, page)).flatten()
 }
 
 /// The user chooses the external viewer. Only this file receives a read grant.
@@ -968,6 +969,7 @@ fn preview_inner<'local>(
     ctx: ndk_context::AndroidContext,
     item: &Item,
     device: bool,
+    page: Option<u32>,
 ) -> Option<String> {
     let context = context_obj(ctx);
     let resolver = resolver_for(env, &context)?;
@@ -989,6 +991,34 @@ fn preview_inner<'local>(
     let (uri, _) = parse_content_uri(env, &item.id)?;
     let mime = mime_type(env, &resolver, &uri);
     let kind = classify_preview(item, mime.as_deref());
+    if let Some(page) = page {
+        // Only the explicit viewer decodes a larger frame or requests playback.
+        let (kind, data, pages, truncated) = match kind {
+            PreviewKind::Image => (
+                "image",
+                preview_image(env, &resolver, &uri, item, true)?,
+                1,
+                false,
+            ),
+            PreviewKind::Pdf => {
+                let (data, count) = preview_pdf(env, &resolver, &uri, Some(page))?;
+                ("pdf", data, count, false)
+            }
+            PreviewKind::Text => {
+                let (text, truncated) = preview_text(env, &resolver, &uri, true)?;
+                ("text", text, 1, truncated)
+            }
+            PreviewKind::Video => ("video", item.id.clone(), 1, false),
+            PreviewKind::Audio => ("audio", item.id.clone(), 1, false),
+            PreviewKind::None => return None,
+        };
+        return Some(
+            serde_json::json!({
+                "kind":kind,"data":data,"pages":pages,"truncated":truncated
+            })
+            .to_string(),
+        );
+    }
     if device && matches!(kind, PreviewKind::Image | PreviewKind::Video) {
         // Let MediaStore subsample large camera originals and reuse its thumbnails.
         let result = media_thumbnail(env, &resolver, &uri);
@@ -998,11 +1028,11 @@ fn preview_inner<'local>(
         }
     }
     match kind {
-        PreviewKind::Image => preview_image(env, &resolver, &uri, item),
-        PreviewKind::Pdf => preview_pdf(env, &resolver, &uri),
-        PreviewKind::Text => preview_text(env, &resolver, &uri),
+        PreviewKind::Image => preview_image(env, &resolver, &uri, item, false),
+        PreviewKind::Pdf => preview_pdf(env, &resolver, &uri, None).map(|v| v.0),
+        PreviewKind::Text => preview_text(env, &resolver, &uri, false).map(|v| v.0),
         PreviewKind::Video => preview_video(env, &context, &resolver, &uri),
-        PreviewKind::None => None,
+        PreviewKind::None | PreviewKind::Audio => None,
     }
 }
 
@@ -1040,6 +1070,7 @@ enum PreviewKind {
     Pdf,
     Text,
     Video,
+    Audio,
     None,
 }
 
@@ -1053,6 +1084,9 @@ fn classify_preview(item: &Item, mime: Option<&str>) -> PreviewKind {
         }
         if mime.starts_with("video/") {
             return PreviewKind::Video;
+        }
+        if mime.starts_with("audio/") {
+            return PreviewKind::Audio;
         }
         if is_text_mime(mime) {
             return PreviewKind::Text;
@@ -1073,6 +1107,8 @@ fn classify_preview(item: &Item, mime: Option<&str>) -> PreviewKind {
         ) => PreviewKind::Text,
         Some("mp4" | "mkv" | "webm" | "mov" | "m4v" | "3gp") => PreviewKind::Video,
         _ if item.family == "photo" => PreviewKind::Image,
+        _ if item.family == "video" => PreviewKind::Video,
+        _ if item.family == "audio" => PreviewKind::Audio,
         _ => PreviewKind::None,
     }
 }
@@ -1101,19 +1137,33 @@ fn preview_text<'local>(
     env: &mut JNIEnv<'local>,
     resolver: &JObject<'local>,
     uri: &JObject<'local>,
-) -> Option<String> {
+    viewer: bool,
+) -> Option<(String, bool)> {
     let stream = open_input(env, resolver, uri)?;
-    let read = read_stream(env, &stream, MAX_TEXT_BYTES, true);
+    let limit = if viewer {
+        VIEWER_TEXT_BYTES
+    } else {
+        MAX_TEXT_BYTES
+    };
+    let read = read_stream(env, &stream, limit + 1, true);
     if read.is_err() {
         clear(env);
     }
     close_quiet(env, &stream);
-    let bytes = read.ok()??;
+    let raw = read.ok()??;
+    let truncated = raw.len() > limit;
+    let mut bytes = &raw[..raw.len().min(limit)];
+    if truncated
+        && let Err(error) = std::str::from_utf8(bytes)
+        && error.error_len().is_none()
+    {
+        bytes = &bytes[..error.valid_up_to()];
+    }
     if bytes.iter().take(4096).any(|&byte| byte == 0) {
         return None;
     }
 
-    let decoded = String::from_utf8_lossy(&bytes);
+    let decoded = String::from_utf8_lossy(bytes);
     let total = decoded.chars().count().max(1);
     let bad = decoded.chars().filter(|&c| c == '\u{FFFD}').count();
     if bad > 32 && bad * 8 > total {
@@ -1128,13 +1178,14 @@ fn preview_text<'local>(
             clean.push(' ');
         }
     }
+    if viewer {
+        return Some((clean, truncated));
+    }
     let mut chars = clean.chars();
     let prefix: String = chars.by_ref().take(MAX_TEXT_CHARS).collect();
-    if chars.next().is_some() {
-        Some(format!("Фрагмент текста\n{prefix}..."))
-    } else {
-        Some(format!("Фрагмент текста\n{prefix}"))
-    }
+    let more = chars.next().is_some() || truncated;
+    let dots = if more { "..." } else { "" };
+    Some((format!("Фрагмент текста\n{prefix}{dots}"), more))
 }
 
 fn read_stream(
@@ -1186,6 +1237,7 @@ fn preview_image<'local>(
     resolver: &JObject<'local>,
     uri: &JObject<'local>,
     item: &Item,
+    viewer: bool,
 ) -> Option<String> {
     if item
         .size
@@ -1210,8 +1262,9 @@ fn preview_image<'local>(
             return None;
         }
     };
-    let bitmap = decode_scaled_bitmap(env, &array)?;
-    let data = bitmap_to_data_uri(env, &bitmap);
+    let bitmap =
+        decode_scaled_bitmap(env, &array, if viewer { VIEWER_DIM } else { MAX_IMAGE_DIM })?;
+    let data = encode_bitmap(env, &bitmap, viewer);
     recycle_quiet(env, &bitmap);
     data
 }
@@ -1219,6 +1272,7 @@ fn preview_image<'local>(
 fn decode_scaled_bitmap<'local>(
     env: &mut JNIEnv<'local>,
     bytes: &JByteArray<'local>,
+    limit: i32,
 ) -> Option<JObject<'local>> {
     let length = env.get_array_length(bytes).ok()?;
     if length <= 0 {
@@ -1255,7 +1309,7 @@ fn decode_scaled_bitmap<'local>(
 
     let max_side = width.max(height);
     let mut sample = 1i32;
-    while max_side / sample > MAX_IMAGE_DIM {
+    while max_side / sample > limit {
         let next = sample.saturating_mul(2);
         if next <= sample || next > (1 << 30) {
             sample = 1 << 30;
@@ -1478,7 +1532,12 @@ fn translate_matrix(
     Ok(())
 }
 
-fn preview_pdf(env: &mut JNIEnv<'_>, resolver: &JObject<'_>, uri: &JObject<'_>) -> Option<String> {
+fn preview_pdf(
+    env: &mut JNIEnv<'_>,
+    resolver: &JObject<'_>,
+    uri: &JObject<'_>,
+    page: Option<u32>,
+) -> Option<(String, i32)> {
     let mode = match env.new_string("r") {
         Ok(mode) => mode,
         Err(_) => {
@@ -1504,15 +1563,19 @@ fn preview_pdf(env: &mut JNIEnv<'_>, resolver: &JObject<'_>, uri: &JObject<'_>) 
             return None;
         }
     };
-    let bitmap = render_pdf(env, &fd);
+    let bitmap = render_pdf(env, &fd, page);
     close_quiet(env, &fd);
-    let bitmap = bitmap?;
-    let data = bitmap_to_data_uri(env, &bitmap);
+    let (bitmap, count) = bitmap?;
+    let data = encode_bitmap(env, &bitmap, page.is_some());
     recycle_quiet(env, &bitmap);
-    data
+    Some((data?, count))
 }
 
-fn render_pdf<'local>(env: &mut JNIEnv<'local>, fd: &JObject<'local>) -> Option<JObject<'local>> {
+fn render_pdf<'local>(
+    env: &mut JNIEnv<'local>,
+    fd: &JObject<'local>,
+    page: Option<u32>,
+) -> Option<(JObject<'local>, i32)> {
     let renderer = match env.new_object(
         "android/graphics/pdf/PdfRenderer",
         "(Landroid/os/ParcelFileDescriptor;)V",
@@ -1524,7 +1587,7 @@ fn render_pdf<'local>(env: &mut JNIEnv<'local>, fd: &JObject<'local>) -> Option<
             return None;
         }
     };
-    let rendered = match render_pdf_page(env, &renderer) {
+    let rendered = match render_pdf_page(env, &renderer, page) {
         Ok(bitmap) => bitmap,
         Err(_) => {
             clear(env);
@@ -1538,9 +1601,10 @@ fn render_pdf<'local>(env: &mut JNIEnv<'local>, fd: &JObject<'local>) -> Option<
 fn render_pdf_page<'local>(
     env: &mut JNIEnv<'local>,
     renderer: &JObject<'local>,
-) -> nsh::jni::errors::Result<Option<JObject<'local>>> {
+    index: Option<u32>,
+) -> nsh::jni::errors::Result<Option<(JObject<'local>, i32)>> {
     let count = env.call_method(renderer, "getPageCount", "()I", &[])?.i()?;
-    if count <= 0 {
+    if count <= 0 || index.unwrap_or(0) >= count as u32 {
         return Ok(None);
     }
     let page = env
@@ -1548,13 +1612,13 @@ fn render_pdf_page<'local>(
             renderer,
             "openPage",
             "(I)Landroid/graphics/pdf/PdfRenderer$Page;",
-            &[JValue::Int(0)],
+            &[JValue::Int(index.unwrap_or(0) as i32)],
         )?
         .l()?;
     if page.is_null() {
         return Ok(None);
     }
-    let rendered = pdf_page_bitmap(env, &page);
+    let rendered = pdf_page_bitmap(env, &page, index.is_some());
     if rendered.is_err() {
         clear(env);
     }
@@ -1562,12 +1626,13 @@ fn render_pdf_page<'local>(
     if closed.is_err() {
         clear(env);
     }
-    rendered
+    Ok(rendered?.map(|bitmap| (bitmap, count)))
 }
 
 fn pdf_page_bitmap<'local>(
     env: &mut JNIEnv<'local>,
     page: &JObject<'local>,
+    viewer: bool,
 ) -> nsh::jni::errors::Result<Option<JObject<'local>>> {
     let page_width = env.call_method(page, "getWidth", "()I", &[])?.i()?;
     let page_height = env.call_method(page, "getHeight", "()I", &[])?.i()?;
@@ -1575,13 +1640,10 @@ fn pdf_page_bitmap<'local>(
         return Ok(None);
     }
     let max_side = page_width.max(page_height) as f32;
-    let scale = if max_side > MAX_PDF_DIM as f32 {
-        MAX_PDF_DIM as f32 / max_side
-    } else {
-        1.0
-    };
-    let width = ((page_width as f32 * scale).round() as i32).clamp(1, MAX_PDF_DIM);
-    let height = ((page_height as f32 * scale).round() as i32).clamp(1, MAX_PDF_DIM);
+    let limit = if viewer { VIEWER_DIM } else { MAX_PDF_DIM };
+    let scale = (limit as f32 / max_side).min(if viewer { 3.0 } else { 1.0 });
+    let width = ((page_width as f32 * scale).round() as i32).clamp(1, limit);
+    let height = ((page_height as f32 * scale).round() as i32).clamp(1, limit);
     let config = env
         .get_static_field(
             "android/graphics/Bitmap$Config",
@@ -1745,11 +1807,20 @@ fn metadata_int(env: &mut JNIEnv<'_>, retriever: &JObject<'_>, key: i32) -> Opti
 }
 
 fn bitmap_to_data_uri(env: &mut JNIEnv<'_>, bitmap: &JObject<'_>) -> Option<String> {
-    for quality in [70, 45, 25] {
+    encode_bitmap(env, bitmap, false)
+}
+
+fn encode_bitmap(env: &mut JNIEnv<'_>, bitmap: &JObject<'_>, viewer: bool) -> Option<String> {
+    let limit = if viewer {
+        1024 * 1024
+    } else {
+        MAX_PREVIEW_JPEG_BYTES
+    };
+    for quality in if viewer { [88, 65, 42] } else { [70, 45, 25] } {
         let Some(bytes) = compress_bitmap(env, bitmap, quality) else {
             continue;
         };
-        if bytes.len() <= MAX_PREVIEW_JPEG_BYTES {
+        if bytes.len() <= limit {
             return Some(format!(
                 "data:image/jpeg;base64,{}",
                 base64::engine::general_purpose::STANDARD.encode(&bytes)
