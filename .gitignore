@@ -5,3 +5,6 @@
 target/
 *.jks
 *.keystore
+/web/node_modules/
+/web/generated.ts
+/web/dist/
