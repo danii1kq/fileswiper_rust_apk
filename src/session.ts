@@ -56,8 +56,9 @@ export function location(row:FileRow) {
   return [row.album,month ? `${month} ${row.month.slice(0,4)}` : ""].filter(Boolean).join("  ·  ") || families[row.family];
 }
 
+export const swipeDistance=(width:number)=>Math.max(84,Math.min(144,width*.3));
+
 export function swipe(dx:number, dy:number, width:number) {
-  const threshold=Math.max(84,Math.min(144,width*.3));
-  if (Math.abs(dx)<threshold || Math.abs(dx)<=1.4*Math.abs(dy)) return null;
+  if (Math.abs(dx)<swipeDistance(width) || Math.abs(dx)<=1.4*Math.abs(dy)) return null;
   return dx<0 ? "mark" : "keep";
 }

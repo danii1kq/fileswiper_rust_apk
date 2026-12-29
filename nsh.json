@@ -26,7 +26,7 @@
         "mark": "#FFE0E0", "mark-foreground": "#A42340", "danger": "#BA2345",
         "keep": "#BFF4DF", "keep-foreground": "#075543", "tint": "#E6E2FF",
         "border": "#DFDEEF", "muted": "#E7E7F4", "stage": "#E4E2FA", "danger-foreground": "#FFFFFF",
-        "cover": "#523DE0", "cover-end": "#7155EF", "on-cover": "#FFFFFF", "track": "#8A7DF3", "accent": "#78F7CE"
+        "cover": "#523DE0", "cover-end": "#7155EF", "on-cover": "#FFFFFF", "track": "#37269E", "accent": "#78F7CE"
       },
       "dark": {
         "background": "#111120", "card": "#202038", "foreground": "#F7F6FF",
@@ -34,7 +34,7 @@
         "mark": "#502836", "mark-foreground": "#FFADBB", "danger": "#BA2345",
         "keep": "#164E46", "keep-foreground": "#89FBD0", "tint": "#373064",
         "border": "#35354F", "muted": "#2D2D49", "stage": "#252440", "danger-foreground": "#FFFFFF",
-        "cover": "#4733CA", "cover-end": "#644AE9", "on-cover": "#FFFFFF", "track": "#8174EA", "accent": "#78F7CE"
+        "cover": "#4733CA", "cover-end": "#644AE9", "on-cover": "#FFFFFF", "track": "#2D208A", "accent": "#78F7CE"
       }
     }
   },

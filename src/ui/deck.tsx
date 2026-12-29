@@ -1,6 +1,6 @@
 import { Button } from "nsh/base";
 import { createMotion, effect, fontScale, Image, reduceMotion, signal, Text, token, View, windowSize, type GestureResponderEvent } from "nsh";
-import { families, size, swipe, location, type FileRow, type Verdict } from "../session";
+import { families, size, swipe, swipeDistance, location, type FileRow, type Verdict } from "../session";
 import { Action, duration, Icon, motion, Note, pressed, pressStyle, Title } from "./controls";
 
 function Decision(p:{verdict:Verdict}) {
@@ -10,6 +10,19 @@ function Decision(p:{verdict:Verdict}) {
   return <View class={`absolute top-5 self-center flex-row items-center gap-2 rounded-full px-5 py-3 ${keep()?"bg-keep":skip()?"bg-tint":"bg-mark"}`} style={{...pop.style,pointerEvents:"none"}}>
     <Icon name={keep()?"keep":skip()?"back":"mark"} ink={ink()}/>
     <Text class={`text-base font-bold text-${ink()}`}>{keep()?"Оставить":skip()?"Пропустить":"К удалению"}</Text>
+  </View>;
+}
+
+function SwipeHint(p:{offset:number; distance:number; canMark:boolean}) {
+  const fraction=()=>Math.min(1,Math.abs(p.offset)/p.distance);
+  const keep=()=>p.offset>0;
+  return <View accessibilityElementsHidden
+    class={`absolute top-0 bottom-0 left-0 right-0 rounded-[26px] justify-center px-5 ${keep()?"items-start bg-keep":p.canMark?"items-end bg-mark":"items-end bg-tint"}`}
+    style={{pointerEvents:"none",opacity:reduceMotion()?1:fraction()}}>
+    <View class="w-16 h-16 bg-card items-center justify-center rounded-full"
+      style={{transform:[{scale:reduceMotion()?1:.6+fraction()*.4},{rotate:`${reduceMotion()?0:(1-fraction())*(keep()?-25:25)}deg`}]}}>
+      <Icon name={keep()?"keep":p.canMark?"mark":"back"} ink={keep()?"keep-foreground":p.canMark?"mark-foreground":"primary"}/>
+    </View>
   </View>;
 }
 
@@ -66,12 +79,14 @@ export function Deck(p: {
   const instant = signal(false);
   const arrival=createMotion({enter:{keyframes:{translateY:[20,0],opacity:[.4,1],scale:[.96,1]},duration:260,easing:"easeOut"}});
   let cursor=p.cursor;
+  const directions=new Map<number,number>();
   effect(()=>{
     if (cursor===p.cursor) return;
     const undo=p.cursor<cursor;
     cursor=p.cursor;
+    const side=undo ? directions.get(cursor) ?? 0 : 0;
     void arrival.play({
-      keyframes:{translateY:[undo?0:14,0],translateX:[undo?-64:0,0],rotate:[undo?-4:0,0],
+      keyframes:{translateY:[side?0:14,0],translateX:[64*side,0],rotate:[4*side,0],
         scale:[undo ? .99 : .95,1],opacity:[.55,1]},
       duration:undo?285:215,easing:[.16,.82,.27,1],
     });
@@ -89,7 +104,10 @@ export function Deck(p: {
     dragging.set(false);
     armed.set(v);
     start = undefined;
-    offset.set((v==="keep" ? 1 : -1) * (width+56));
+    const direction=v==="keep"?1:-1;
+    directions.set(cursor,direction);
+    if (directions.size>100) directions.delete(directions.keys().next().value!);
+    offset.set(direction * (width+56));
     const saved = await p.decide(v);
     instant.set(saved);
     exiting.set(false);
@@ -134,6 +152,9 @@ export function Deck(p: {
       <If when={p.more}>
         <View class="absolute left-7 right-7 top-0 bottom-6 bg-border rounded-[26px]"/>
         <View class="absolute left-3 right-3 top-2 bottom-4 bg-tint rounded-[26px]"/>
+      </If>
+      <If when={offset()!==0}>
+        <SwipeHint offset={offset()} distance={swipeDistance(width)} canMark={p.item.canMark}/>
       </If>
       <View class="flex-1" style={{...arrival.style,marginTop:p.more?16:0}}>
         <View class="flex-1" style={{
