@@ -20,16 +20,27 @@ function Picture(p:{data:string; name:string}) {
   </View>;
 }
 
-function Playback(p:{data:string; audio:boolean; failed:()=>void}) {
-  const started=signal(false);
+function Playback(p:{data:string; audio:boolean; manual:()=>Promise<boolean>; failed:()=>void}) {
+  const started=signal(false), opening=signal(false);
+  async function play() {
+    if (p.data) return started.set(true);
+    if (opening()) return;
+    opening.set(true);
+    try {
+      if (!await p.manual()) p.failed();
+    } catch { p.failed(); }
+    finally { opening.set(false); }
+  }
   return <View class="flex-1 bg-stage justify-center">
+    <If when={p.data}>
+      <Video src={p.data} class="flex-1" controls={started()} paused={!started()} onError={p.failed} style={{objectFit:"contain"}}/>
+    </If>
     <If when={started()} else={
       <View class="gap-4 items-center p-4">
         <If when={p.audio}><Icon name="audio" large ink="primary"/></If>
-        <Action tone="primary" label={p.audio?"Воспроизвести аудио":"Воспроизвести видео"} press={()=>started.set(true)}/>
+        <Action tone="primary" label={p.audio?"Воспроизвести аудио":"Воспроизвести видео"} disabled={opening()} press={()=>void play()}/>
       </View>
     }>
-      <Video src={p.data} class="flex-1" controls paused={false} onError={p.failed} style={{objectFit:"contain"}}/>
       <Note text="Коснитесь плеера для управления"/>
     </If>
   </View>;
@@ -85,7 +96,8 @@ export function Viewer(p:{
           <If when={file().truncated}><Note text="Показаны первые 128 КБ текста."/></If>
         </If>
         <If when={file().kind==="video" || file().kind==="audio"}>
-          <Playback data={file().data} audio={file().kind==="audio"} failed={()=>failed.set(true)}/>
+          <Playback data={file().data} audio={file().kind==="audio"} failed={()=>failed.set(true)}
+            manual={()=>p.source.playSelected(p.rev,p.item.index)}/>
         </If>
       </View>
     }</If>

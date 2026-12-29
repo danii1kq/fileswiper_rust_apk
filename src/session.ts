@@ -21,6 +21,7 @@ export type Source = {
   periods(revision:number):Promise<string>;
   preview(revision:number, index:number):Promise<string|null|undefined>;
   inspect(revision:number, index:number, page:number):Promise<string|null|undefined>;
+  playSelected(revision:number, index:number):Promise<boolean>;
 };
 export const empty:Snapshot = {
   rev:0, device:false, count:0, family:"all", sort:"largest", period:"", cursor:0, total:0,

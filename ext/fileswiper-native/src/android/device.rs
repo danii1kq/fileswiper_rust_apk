@@ -452,8 +452,7 @@ fn media_version(
     raw_name: Option<&str>,
     mime: Option<&str>,
     size: Option<u64>,
-    modified_ms: Option<i64>,
-    added_ms: Option<i64>,
+    (modified_ms, added_ms): (Option<i64>, Option<i64>),
     generation_modified: Option<i64>,
     location: &str,
 ) -> String {
@@ -607,8 +606,7 @@ fn read_row_with_uri(
         raw_name.as_deref(),
         mime.as_deref(),
         size,
-        modified_ms,
-        added_ms,
+        (modified_ms, added_ms),
         generation_modified,
         &location,
     );
@@ -674,7 +672,7 @@ fn scan_inner(env: &mut JNIEnv<'_>, ctx: ndk_context::AndroidContext) -> Result<
         })?;
     let null = JObject::null();
     let selection_ref: &JObject = match &selection {
-        Some(value) => &**value,
+        Some(value) => value,
         None => &null,
     };
     let cursor = env

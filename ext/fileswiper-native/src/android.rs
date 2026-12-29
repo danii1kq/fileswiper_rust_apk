@@ -195,6 +195,81 @@ pub fn preview(item: &Item, device: bool, page: Option<u32>) -> Option<String> {
     with_env_quiet(|env| preview_inner(env, ctx, item, device, page)).flatten()
 }
 
+/// SAF grants can name providers outside MediaStore. Play these directly in
+/// an activity-owned VideoView without copying the file or sharing its URI.
+pub async fn play_selected(item: Item) -> bool {
+    let valid = nsh_core::prelude::blocking(move || {
+        let current = refresh(std::slice::from_ref(&item)).pop()?;
+        (current == item && matches!(item.family.as_str(), "video" | "audio")).then_some(item.id)
+    })
+    .await;
+    let Ok(Some(id)) = valid else { return false };
+    nsh_core::prelude::run_on_main_thread(move || {
+        with_env_quiet(|env| show_player(env, &id).is_ok_and(|shown| shown)).unwrap_or(false)
+    })
+    .await
+    .unwrap_or(false)
+}
+
+fn show_player(env: &mut JNIEnv<'_>, id: &str) -> nsh::jni::errors::Result<bool> {
+    let Some(activity) = nsh::presenting_activity(env)? else {
+        return Ok(false);
+    };
+    let Some((uri, _)) = parse_content_uri(env, id) else {
+        return Ok(false);
+    };
+    let ctx = JValue::Object(activity.as_obj());
+    let theme = env
+        .get_static_field(
+            "android/R$style",
+            "Theme_DeviceDefault_NoActionBar_Fullscreen",
+            "I",
+        )?
+        .i()?;
+    let dialog = env.new_object(
+        "android/app/Dialog",
+        "(Landroid/content/Context;I)V",
+        &[ctx, JValue::Int(theme)],
+    )?;
+    let player = env.new_object(
+        "android/widget/VideoView",
+        "(Landroid/content/Context;)V",
+        &[ctx],
+    )?;
+    let controls = env.new_object(
+        "android/widget/MediaController",
+        "(Landroid/content/Context;)V",
+        &[ctx],
+    )?;
+    env.call_method(
+        &player,
+        "setMediaController",
+        "(Landroid/widget/MediaController;)V",
+        &[JValue::Object(&controls)],
+    )?;
+    env.call_method(
+        &player,
+        "setVideoURI",
+        "(Landroid/net/Uri;)V",
+        &[JValue::Object(&uri)],
+    )?;
+    // MATCH_PARENT in both axes, Gravity.CENTER keeps the aspect-fitted video centred.
+    let layout = env.new_object(
+        "android/widget/FrameLayout$LayoutParams",
+        "(III)V",
+        &[JValue::Int(-1), JValue::Int(-1), JValue::Int(17)],
+    )?;
+    env.call_method(
+        &dialog,
+        "setContentView",
+        "(Landroid/view/View;Landroid/view/ViewGroup$LayoutParams;)V",
+        &[JValue::Object(&player), JValue::Object(&layout)],
+    )?;
+    env.call_method(&dialog, "show", "()V", &[])?;
+    env.call_method(&player, "start", "()V", &[])?;
+    Ok(true)
+}
+
 /// The user chooses the external viewer. Only this file receives a read grant.
 pub async fn open_in_viewer(item: Item, device: bool) -> Result<(), String> {
     let started = nsh_core::prelude::blocking(move || {
@@ -214,7 +289,16 @@ pub async fn open_in_viewer(item: Item, device: bool) -> Result<(), String> {
             if !["audio/", "video/", "image/"]
                 .iter()
                 .any(|p| mime.starts_with(p))
-                && !matches!(mime.as_str(), "application/pdf" | "text/plain")
+                && !is_text_mime(&mime)
+                && !mime.starts_with("application/vnd.openxmlformats-officedocument.")
+                && !mime.starts_with("application/vnd.oasis.opendocument.")
+                && !matches!(
+                    mime.as_str(),
+                    "application/pdf"
+                        | "application/zip"
+                        | "application/msword"
+                        | "application/rtf"
+                )
             {
                 return None;
             }
@@ -1008,8 +1092,23 @@ fn preview_inner<'local>(
                 let (text, truncated) = preview_text(env, &resolver, &uri, true)?;
                 ("text", text, 1, truncated)
             }
-            PreviewKind::Video => ("video", item.id.clone(), 1, false),
-            PreviewKind::Audio => ("audio", item.id.clone(), 1, false),
+            PreviewKind::Video | PreviewKind::Audio => {
+                let kind = if matches!(kind, PreviewKind::Video) {
+                    "video"
+                } else {
+                    "audio"
+                };
+                (
+                    kind,
+                    if device {
+                        item.id.clone()
+                    } else {
+                        String::new()
+                    },
+                    1,
+                    false,
+                )
+            }
             PreviewKind::None => return None,
         };
         return Some(

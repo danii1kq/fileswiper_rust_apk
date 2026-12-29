@@ -21,6 +21,7 @@ const source:Source={
     }));
   },
   async preview(){return null;},
+  async playSelected(){return false;},
   async inspect(rev,index,page){
     if (index!==view.current?.index || rev!==view.rev) throw Error("stale");
     if (index===0) return JSON.stringify({kind:"image",data:image,pages:1});

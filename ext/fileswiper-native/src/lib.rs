@@ -169,6 +169,27 @@ impl Library {
         read_file(this, revision, index, None).await
     }
 
+    /// Plays a manually selected document inside the Android activity.
+    pub async fn play_selected(this: Instance<Self>, revision: u32, index: u32) -> bool {
+        #[cfg(target_os = "android")]
+        {
+            let item = this.with(|library| {
+                let state = library.state.try_lock().ok()?;
+                if state.device || state.revision != revision {
+                    return None;
+                }
+                state.item(index as usize).ok().cloned()
+            });
+            let Some(item) = item else { return false };
+            android::play_selected(item).await
+        }
+        #[cfg(not(target_os = "android"))]
+        {
+            let _ = (this, revision, index);
+            false
+        }
+    }
+
     /// Reads a viewer page or validates the current file for native playback.
     pub async fn inspect(
         this: Instance<Self>,

@@ -40,7 +40,7 @@ export function Months(p:{
     <If when={!compact()}>
       <View class="pt-2 pb-3 gap-2">
         <Title large={fontScale()<=1.15 && windowSize().width>340} text="Выберите месяц"/>
-        <Note text={p.state.device?"Откройте месяц и разбирайте файлы свайпами.":"Выбранные вручную файлы доступны только для просмотра."}/>
+        <Note text={p.state.device?"Нажмите на карточку, чтобы открыть файл. Смахните влево, чтобы отметить, вправо, чтобы оставить.":"Выбранные вручную файлы доступны только для просмотра."}/>
       </View>
     </If>
     <Button onPress={p.filter} disabled={p.busy} accessibilityLabel="Фильтры" accessibilityHint={summary()}
