@@ -61,7 +61,7 @@ pub struct Ledger {
     pub decisions: BTreeMap<String, Decision>,
     pub books: BTreeMap<String, Book>,
     pub active: String,
-    edit: Option<(String, Decision, u32)>,
+    pub(crate) edit: Option<(String, Decision, u32)>,
 }
 
 impl Ledger {

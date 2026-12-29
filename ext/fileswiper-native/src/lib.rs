@@ -1,8 +1,10 @@
 use nsh_core::prelude::*;
 
+pub mod catalog;
 pub mod fixtures;
 pub mod ledger;
 pub mod model;
+pub mod review;
 pub mod store;
 
 #[native_module("fileswiper-native")]
