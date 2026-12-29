@@ -1,8 +1,8 @@
 {
   "name": "FileSwiper",
   "id": "io.github.danii1kq.fileswiper",
-  "version": "1.1.0",
-  "build": 3,
+  "version": "1.2.0",
+  "build": 4,
   "android": {
     "minSdk": 26,
     "targetSdk": 36,
@@ -27,7 +27,7 @@
       }
     }
   },
-  "capabilities": {},
+  "capabilities": { "mediaLibrary": true },
   "dependencies": {
     "fileswiper-native": {
       "path": "ext/fileswiper-native"
