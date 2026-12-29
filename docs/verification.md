@@ -11,10 +11,19 @@ cargo clippy --manifest-path ext/fileswiper-native/Cargo.toml --target-dir targe
 .\nsh.cmd check
 .\nsh.cmd build App.tsx
 .\nsh.cmd test
+.\nsh.cmd package App.tsx --target android --abi arm64-v8a
 ```
 
 Прошли проверки форматирования, Clippy на Windows, проверка типов и сборка
 интерфейса с 23 локальными SVG. Пройдено 39 тестов: 31 Rust и 8 NSH.
+Отдельно прошли 17 тестов Rust [стенда](../android/probe/README.md).
+
+Проверен локальный APK `io.github.danii1kq.fileswiper`, версия 1.0.0
+(код 2), ABI `arm64-v8a`, min API 26, target API 36. `apksigner` подтвердил
+отладочную подпись v2 и v3, `zipalign -c -P 16 4` прошёл, три сегмента LOAD
+в `libnsh.so` имеют выравнивание `0x4000`. В манифесте есть `INTERNET`,
+`ACCESS_NETWORK_STATE` и внутреннее разрешение для получателя событий.
+Разрешений для доступа ко всей медиатеке или хранилищу нет.
 
 | Область | Что проверено |
 | --- | --- |
