@@ -334,6 +334,53 @@ mod tests {
     }
 
     #[test]
+    fn batch_limit_and_changed_original_are_rechecked() {
+        let mut rows = fixtures::scale(101);
+        for item in &mut rows {
+            item.id.insert_str(0, "fake:");
+            item.family = "photo".into();
+            item.capability = Capability::Trash;
+        }
+        let mut r = Review {
+            items: rows,
+            ..Review::default()
+        };
+        let mut scope = photos("all");
+        scope.limit = 101;
+        r.start(scope, "UTC", 1).unwrap();
+        for index in 0..101 {
+            r.revision += 1;
+            r.apply(
+                Command::Decide {
+                    index,
+                    verdict: Verdict::Mark,
+                },
+                "UTC",
+            )
+            .unwrap();
+        }
+        let prepare = |count| Command::Prepare {
+            indices: (0..count).collect(),
+        };
+        assert!(r.apply(prepare(101), "UTC").is_err());
+        r.apply(prepare(100), "UTC").unwrap();
+        let untouched = r.items[100].key();
+        r.items[0].version.push('2');
+        r.apply(
+            Command::Simulate {
+                operation: 101,
+                outcome: Outcome::Approve,
+            },
+            "UTC",
+        )
+        .unwrap();
+        assert_eq!(r.rehearsal.confirmed, 99);
+        assert_eq!(r.rehearsal.unresolved.len(), 1);
+        assert_eq!(r.verdict(&untouched), Some(Verdict::Mark));
+        assert!(!r.rehearsal.trash.contains(&r.items[0].key()));
+    }
+
+    #[test]
     fn scale_catalog_samples_twenty_distinct_versions() {
         let mut r = Review {
             items: fixtures::scale(50_000),
