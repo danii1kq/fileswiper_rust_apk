@@ -53,6 +53,32 @@ test("сначала выбор месяца без фотографий, зат
   await app.waitFor("Третий.pdf");
 });
 
+test("проводник открывается из карточки и просмотра без изменения отметок",async()=>{
+  const app=await deck();
+  await app.waitFor("Первый.jpg");
+  await app.press("Убрать");
+  await app.waitFor("Второй.mp4");
+  await app.press("label:Показать в папке");
+  await app.waitFor("Второй.mp4");
+  expect(app.texts()).toContain("1");
+  await app.press("label:Просмотреть файл");
+  await app.waitFor("Воспроизвести видео");
+  await app.press("label:Показать в папке");
+  await app.waitFor("Воспроизвести видео");
+  expect(app.texts()).not.toContain("Не удалось открыть папку. Проверьте доступ к файлу и наличие проводника.");
+  await app.press("label:Назад");
+  await app.waitFor("Второй.mp4");
+});
+
+test("при отсутствии проводника файл остаётся доступен",async()=>{
+  const app=await deck(phone,"unknown");
+  await app.waitFor("Архив.zip");
+  await app.press("label:Показать в папке");
+  await app.waitFor("Не удалось открыть папку. Проверьте доступ к файлу и наличие проводника.");
+  await app.press("Оставить");
+  await app.waitFor("Всё просмотрено");
+});
+
 test("защита от короткого жеста и отмена",async()=>{
   const app=await deck();
   await app.waitFor("Первый.jpg");

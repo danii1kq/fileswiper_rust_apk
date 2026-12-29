@@ -270,6 +270,116 @@ fn show_player(env: &mut JNIEnv<'_>, id: &str) -> nsh::jni::errors::Result<bool>
     Ok(true)
 }
 
+const STORAGE_PROVIDER: &str = "com.android.externalstorage.documents";
+
+enum Location {
+    Directory(String),
+    // Only this provider knows the parent. Android can navigate from a child URI.
+    Document(String),
+}
+
+fn locate(item: Item, device: bool) -> Option<Location> {
+    if device {
+        return device::parent_id(&item).map(Location::Directory);
+    }
+    if refresh(std::slice::from_ref(&item)).first() != Some(&item) {
+        return None;
+    }
+    with_env_quiet(|env| {
+        let (uri, authority) = parse_content_uri(env, &item.id)?;
+        if authority == STORAGE_PROVIDER {
+            let id = get_document_id(env, &uri)?;
+            return crate::folder::document_parent(&id).map(Location::Directory);
+        }
+        Some(Location::Document(item.id))
+    })
+    .flatten()
+}
+
+fn launch_folder(location: &Location, picker: bool) -> Option<Started> {
+    with_env_quiet(|env| {
+        let uri = match location {
+            Location::Document(raw) => parse_content_uri(env, raw)?.0,
+            Location::Directory(id) => {
+                let provider = env.new_string(STORAGE_PROVIDER).ok()?;
+                let path = env.new_string(id).ok()?;
+                env.call_static_method(
+                    "android/provider/DocumentsContract",
+                    "buildDocumentUri",
+                    "(Ljava/lang/String;Ljava/lang/String;)Landroid/net/Uri;",
+                    &[JValue::Object(&provider), JValue::Object(&path)],
+                )
+                .ok()?
+                .l()
+                .ok()?
+            }
+        };
+        let action = env
+            .new_string(if picker {
+                ACTION_OPEN_DOCUMENT
+            } else {
+                "android.intent.action.VIEW"
+            })
+            .ok()?;
+        let intent = env
+            .new_object(
+                "android/content/Intent",
+                "(Ljava/lang/String;)V",
+                &[JValue::Object(&action)],
+            )
+            .ok()?;
+        if picker {
+            let key = env.new_string("android.provider.extra.INITIAL_URI").ok()?;
+            let mime = env.new_string("*/*").ok()?;
+            env.call_method(
+                &intent,
+                "setType",
+                "(Ljava/lang/String;)Landroid/content/Intent;",
+                &[JValue::Object(&mime)],
+            )
+            .ok()?;
+            env.call_method(
+                &intent,
+                "putExtra",
+                "(Ljava/lang/String;Landroid/os/Parcelable;)Landroid/content/Intent;",
+                &[JValue::Object(&key), JValue::Object(&uri)],
+            )
+            .ok()?;
+        } else {
+            let mime = env.new_string("vnd.android.document/directory").ok()?;
+            env.call_method(
+                &intent,
+                "setDataAndType",
+                "(Landroid/net/Uri;Ljava/lang/String;)Landroid/content/Intent;",
+                &[JValue::Object(&uri), JValue::Object(&mime)],
+            )
+            .ok()?;
+        }
+        Some(Box::pin(activity::start_for_result(env, &intent)) as Started)
+    })
+    .flatten()
+}
+
+/// Never grant a directory, persist a selection, or import the picker's result.
+pub async fn open_folder(item: Item, device: bool) -> Result<(), String> {
+    let location = nsh_core::prelude::blocking(move || locate(item, device))
+        .await
+        .map_err(|_| "worker")?
+        .ok_or("unavailable")?;
+    if matches!(location, Location::Directory(_)) {
+        match launch_folder(&location, false).ok_or("folder")?.await {
+            Ok(_) => return Ok(()),
+            Err(activity::ActivityError::NotFound | activity::ActivityError::Failed(_)) => (),
+            Err(_) => return Err("folder".into()),
+        }
+    }
+    launch_folder(&location, true)
+        .ok_or("folder")?
+        .await
+        .map(|_| ())
+        .map_err(|_| "folder".into())
+}
+
 /// The user chooses the external viewer. Only this file receives a read grant.
 pub async fn open_in_viewer(item: Item, device: bool) -> Result<(), String> {
     let started = nsh_core::prelude::blocking(move || {

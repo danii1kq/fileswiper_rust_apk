@@ -7,6 +7,8 @@ mod android;
 pub mod catalog;
 #[cfg(test)]
 mod fixtures;
+#[cfg(any(target_os = "android", test))]
+mod folder;
 pub mod ledger;
 pub mod model;
 pub mod review;
@@ -48,7 +50,7 @@ impl Library {
             } else if command == "pick" {
                 picked = Some(android::pick("document".into()).await?);
                 command = "load";
-            } else if let Some(id) = command.strip_prefix("viewer:") {
+            } else if let Some((action @ ("viewer" | "folder"), id)) = command.split_once(':') {
                 let (item, device) = {
                     let state = handle.try_lock().map_err(|_| "busy")?;
                     if revision != state.revision {
@@ -59,7 +61,11 @@ impl Library {
                         state.device,
                     )
                 };
-                android::open_in_viewer(item, device).await?;
+                if action == "folder" {
+                    android::open_folder(item, device).await?;
+                } else {
+                    android::open_in_viewer(item, device).await?;
+                }
                 command = "load";
             }
             let command = command.to_owned();

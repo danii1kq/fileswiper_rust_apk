@@ -80,6 +80,8 @@ export function FileSwiper(p:{library:Source}) {
     } catch {
       if ((command==="request" || command==="pick") && !error()) {
         notice.set(command==="request"?"Не удалось открыть разрешения. Проверьте настройки Android.":"Не удалось прочитать файлы. Выберите до 200 файлов за раз.");
+      } else if (external && command.startsWith("folder:")) {
+        notice.set("Не удалось открыть папку. Проверьте доступ к файлу и наличие проводника.");
       } else if (external && command.startsWith("viewer:")) {
         notice.set("Нет доступа к файлу или подходящего приложения.");
       } else {
@@ -120,6 +122,10 @@ export function FileSwiper(p:{library:Source}) {
     return saved;
   }
   const undo=()=>void run({action:"undo"},"deck");
+  function showFolder() {
+    const item=current();
+    if (item) void run(`folder:${item.index}`,page());
+  }
   const request=()=>void run("request"), pick=()=>void run("pick");
   const refresh=()=>void run("load");
   const change=(family:Family,sort:Sort)=>void run({action:"order",family,sort,period:""});
@@ -174,7 +180,7 @@ export function FileSwiper(p:{library:Source}) {
                     </View>
                   </Scroll>
                 }>{item=><Deck item={item()} content={content()} loading={image.loading()} busy={busy()}
-                  canUndo={state().canUndo} full={marks().length>=100} inspect={()=>go("inspect")} decide={decide} undo={undo}/>}
+                  canUndo={state().canUndo} full={marks().length>=100} inspect={()=>go("inspect")} folder={showFolder} decide={decide} undo={undo}/>}
                 </If>
               </If>
               <If when={page()==="options"}>
@@ -182,7 +188,7 @@ export function FileSwiper(p:{library:Source}) {
                   request={request} pick={pick} disconnect={()=>void run("disconnect")}/>
               </If>
               <If when={page()==="inspect" ? current() : null}>{item=>
-                <Viewer source={source} rev={state().rev} item={item()} back={back}
+                <Viewer source={source} rev={state().rev} item={item()} back={back} folder={showFolder}
                   external={()=>void run(`viewer:${item().index}`,"deck")}/>
               }</If>
               <If when={page()==="review" || page()==="confirm"}>

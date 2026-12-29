@@ -9,8 +9,9 @@ import open from "./open.svg";
 import sheet from "./sheet.svg";
 import audio from "./audio.svg";
 import arrow from "./arrow.svg";
+import locate from "./locate.svg";
 
-const icons={keep,mark,undo,back,tune,open,sheet,audio,arrow};
+const icons={keep,mark,undo,back,tune,open,sheet,audio,arrow,locate};
 type Glyph=keyof typeof icons;
 export const motion={press:100,fade:140,exit:180};
 export const duration=(ms:number)=>reduceMotion()?0:ms;

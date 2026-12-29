@@ -27,7 +27,7 @@ function Preview(p: {item:FileRow; content:string; loading:boolean}) {
 
 export function Deck(p: {
   item:FileRow; content:string; loading:boolean; busy:boolean; canUndo:boolean; full:boolean;
-  inspect:()=>void; decide:(v:Verdict)=>Promise<boolean>; undo:()=>void;
+  inspect:()=>void; folder:()=>void; decide:(v:Verdict)=>Promise<boolean>; undo:()=>void;
 }) {
   const offset = signal(0), dragging = signal(false), armed = signal<Verdict|null>(null);
   const exiting = signal(false);
@@ -102,13 +102,16 @@ export function Deck(p: {
       </If>
     </View>
     <View class="gap-3 justify-center" style={{width:wide()?Math.min(320,windowSize().width*.48):"100%"}}>
-      <Button onPress={p.inspect} disabled={p.busy} class="min-h-14 gap-1 justify-center focus-visible:bg-muted active:opacity-70" accessibilityLabel="Просмотреть файл">
+      <View class="flex-row items-center gap-2">
+      <Button onPress={p.inspect} disabled={p.busy} class="flex-1 min-h-14 gap-1 justify-center focus-visible:bg-muted active:opacity-70" accessibilityLabel="Просмотреть файл">
         <View class="flex-row items-center gap-2">
           <Text class="flex-1 text-[22px] font-bold text-foreground" style={{numberOfLines:1,textOverflow:"ellipsis-middle"}}>{p.item.name}</Text>
           <Icon name="arrow" ink="muted-foreground"/>
         </View>
         <Note single text={`${size(p.item.size)}  ·  ${location(p.item)}`}/>
       </Button>
+      <Action compact icon="locate" label="Показать в папке" disabled={p.busy} press={p.folder}/>
+      </View>
       <If when={!p.item.canMark || p.full}><Note text={p.full?"Выбрано 100. Проверьте список выше.":"Для этого файла корзина недоступна."}/></If>
       <View class="flex-row gap-2 items-center">
         <Action grow icon={narrow()?undefined:p.item.canMark?"mark":"back"} label={p.item.canMark?"Убрать":"Пропуск"}

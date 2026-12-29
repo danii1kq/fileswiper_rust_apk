@@ -33,6 +33,10 @@ const source:Source={
   async run(rev,request) {
     if (request==="load") return JSON.stringify(view);
     if (rev!==view.rev) throw Error("stale");
+    if (request.startsWith("folder:")) {
+      if (!view.current || request!==`folder:${view.current.index}` || view.current.index===4) throw Error("unavailable");
+      return JSON.stringify(view);
+    }
     const cmd=JSON.parse(request);
     const next={...view,rev:rev+1};
     switch (cmd.action) {

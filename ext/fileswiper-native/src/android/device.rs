@@ -785,27 +785,38 @@ pub fn scan() -> Result<Vec<Item>, String> {
     .unwrap_or_else(|| Err("Files are unavailable.".to_string()))
 }
 
-fn matches_inner(
+struct Verified {
+    row: Row,
+    sdk: i32,
+    volume: Option<String>,
+}
+
+fn verified_inner(
     env: &mut JNIEnv<'_>,
     ctx: ndk_context::AndroidContext,
     item: &Item,
     expected_id: i64,
-) -> nsh::jni::errors::Result<bool> {
+    include_volume: bool,
+) -> nsh::jni::errors::Result<Option<Verified>> {
     let sdk = sdk_int(env);
     if sdk < 26 {
-        return Ok(false);
+        return Ok(None);
     }
     let context = context_obj(ctx);
     let Some(resolver) = resolver_for(env, &context) else {
-        return Ok(false);
+        return Ok(None);
     };
     let Some((uri, authority)) = parse_content_uri(env, &item.id) else {
-        return Ok(false);
+        return Ok(None);
     };
     if authority != MEDIA_AUTHORITY {
-        return Ok(false);
+        return Ok(None);
     }
-    let columns = projection_for(sdk);
+    let mut columns = projection_for(sdk);
+    let read_volume = include_volume && sdk >= 29;
+    if read_volume {
+        columns.push("volume_name");
+    }
     let projection = string_array(env, &columns)?;
     let null = JObject::null();
     let cursor = env
@@ -823,9 +834,9 @@ fn matches_inner(
         )?
         .l()?;
     if cursor.is_null() {
-        return Ok(false);
+        return Ok(None);
     }
-    let read = (|| -> nsh::jni::errors::Result<Option<Row>> {
+    let read = (|| -> nsh::jni::errors::Result<Option<Verified>> {
         let indexes = column_indexes(env, &cursor, sdk)?;
         if indexes.id < 0 || indexes.name < 0 || indexes.location < 0 {
             return Ok(None);
@@ -836,10 +847,17 @@ fn matches_inner(
         let row = env.with_local_frame(32, |env| {
             read_row_with_uri(env, &cursor, &indexes, sdk, expected_id, item.id.clone())
         })?;
-        if row.is_some() && env.call_method(&cursor, "moveToNext", "()Z", &[])?.z()? {
+        let Some(row) = row else { return Ok(None) };
+        let volume = if read_volume {
+            let column = column_index(env, &cursor, "volume_name")?;
+            optional_cursor_string(env, &cursor, column)?
+        } else {
+            None
+        };
+        if env.call_method(&cursor, "moveToNext", "()Z", &[])?.z()? {
             return Ok(None);
         }
-        Ok(row)
+        Ok(Some(Verified { row, sdk, volume }))
     })();
     if read.is_err() {
         clear(env);
@@ -847,40 +865,38 @@ fn matches_inner(
     if env.call_method(&cursor, "close", "()V", &[]).is_err() {
         clear(env);
     }
-    let Some(row) = read? else {
-        return Ok(false);
-    };
-    if row.is_trashed || row.is_pending {
-        return Ok(false);
-    }
-    Ok(row.to_item(sdk) == *item)
+    Ok(read?.filter(|found| {
+        !found.row.is_trashed && !found.row.is_pending && found.row.to_item(sdk) == *item
+    }))
 }
 
-/// Revalidates one scanned item against MediaStore and checks the current
-/// storage grant. Returns false for a changed, missing, trashed, pending or
-/// inaccessible file, or if the app lost access.
-pub fn matches(item: &Item) -> bool {
-    let Some(expected_id) = media_id_from_uri(&item.id) else {
-        return false;
-    };
+fn verified(item: &Item, include_volume: bool) -> Option<Verified> {
+    let expected_id = media_id_from_uri(&item.id)?;
     if !granted() {
-        return false;
+        return None;
     }
-    let Some(ctx) = android_context() else {
-        return false;
-    };
+    let ctx = android_context()?;
     with_env_quiet(|env| {
-        match env.with_local_frame(64, |env| -> nsh::jni::errors::Result<bool> {
-            matches_inner(env, ctx, item, expected_id)
+        match env.with_local_frame(64, |env| {
+            verified_inner(env, ctx, item, expected_id, include_volume)
         }) {
             Ok(value) => value,
             Err(_) => {
                 clear(env);
-                false
+                None
             }
         }
     })
-    .unwrap_or(false)
+    .flatten()
+}
+
+pub fn matches(item: &Item) -> bool {
+    verified(item, false).is_some()
+}
+
+pub fn parent_id(item: &Item) -> Option<String> {
+    let found = verified(item, true)?;
+    crate::folder::media_parent(found.sdk, &found.row.location, found.volume.as_deref())
 }
 
 fn trash_where(row: &Row, expected_id: i64) -> Option<(String, Vec<String>)> {

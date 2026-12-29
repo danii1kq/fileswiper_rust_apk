@@ -47,7 +47,7 @@ function Playback(p:{data:string; audio:boolean; manual:()=>Promise<boolean>; fa
 }
 
 export function Viewer(p:{
-  source:Source; rev:number; item:FileRow; back:()=>void; external:()=>void;
+  source:Source; rev:number; item:FileRow; back:()=>void; external:()=>void; folder:()=>void;
 }) {
   const page=signal(0), failed=signal(false);
   const result=resource(()=>({rev:p.rev,index:p.item.index,page:page()}),async key=>{
@@ -62,6 +62,7 @@ export function Viewer(p:{
         <Text class="text-base font-bold text-foreground" style={{numberOfLines:1,textOverflow:"ellipsis-middle"}}>{p.item.name}</Text>
         <Note single text={`${size(p.item.size)}  ·  ${location(p.item)}`}/>
       </View>
+      <Action compact icon="locate" label="Показать в папке" press={p.folder}/>
       <Action compact icon="open" label="Открыть в другом приложении" hint="Передать доступ на чтение одного файла" press={p.external}/>
     </View>
     <If when={content()} else={
