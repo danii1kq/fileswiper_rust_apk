@@ -1,9 +1,10 @@
-import { announce, batch, effect, lifecycle, List, mount, Scroll, signal, Text, untracked, View } from "nsh";
+import { announce, batch, effect, lifecycle, List, mount, resource, Scroll, signal, Text, View } from "nsh";
 import { BackHandler } from "nsh/mobile";
 import { Library } from "fileswiper-native";
-import { defaults, empty, eligible, families, size, title, type Mode, type Scope, type Snapshot, type Verdict } from "./src/session";
-import { Action, Note, Progress, Row, Title } from "./src/ui/controls";
+import { defaults, empty, eligible, families, kinds, size, title, type Mode, type Scope, type Snapshot, type Verdict } from "./src/session";
+import { Action, duration, motion, Note, Progress, Row, Title } from "./src/ui/controls";
 import { Deck, Preview } from "./src/ui/deck";
+import { Sample } from "./src/ui/samples";
 import { Filters, Groups, type GroupBy } from "./src/ui/groups";
 
 type Page = "home" | "deck" | "inspect" | "review" | "receipt" | "settings" | "sources" | "groups" | "filters" | "protect" | "switch" | "confirm";
@@ -12,7 +13,7 @@ function App() {
   const libraries = {selected:new Library("selected"), demo:new Library("demo"), practice:new Library("practice")};
   const mode = signal<Mode>("selected"), page = signal<Page>("home");
   const state = signal<Snapshot>(empty), busy = signal(false), error = signal("");
-  const all = signal(false), zoom = signal(false), preview = signal("");
+  const all = signal(false), zoom = signal(false);
   const filter = signal<Scope>(defaults);
   const by = signal<GroupBy>("month"), query = signal("");
   const draft = signal<Scope>(defaults);
@@ -41,31 +42,38 @@ function App() {
   const remaining = () => state().rows.filter(r=>eligible(r,filter())).length;
   let beforeReview: Page = "home";
   let retry: (()=>void) | undefined;
+  const hidden = signal(true);
 
-  async function run(request:object|string, then?:()=>void, target=mode()) {
+  async function run(request:object|string, then?:()=>void, target=mode(), transition=0) {
     if (busy()) return false;
     busy.set(true);
     error.set("");
     try {
-      const response = await libraries[target].run(state().rev, typeof request==="string"?request:JSON.stringify(request));
+      const result = libraries[target].run(state().rev, typeof request==="string"?request:JSON.stringify(request));
+      const [response] = await Promise.all([result, transition ? new Promise<void>(done=>setTimeout(done,transition)) : undefined]);
       const next:Snapshot = JSON.parse(response);
       batch(()=>{
         mode.set(target);
         state.set(next);
+        hidden.set(false);
         busy.set(false);
         then?.();
       });
       return true;
     } catch {
       busy.set(false);
-      error.set("Не удалось обновить данные. Проверьте доступ и свободное место.");
+      if (typeof request==="string" && request.startsWith("pick:")) hidden.set(false);
+      error.set(typeof request==="string" && request.startsWith("pick:")?"Выбор недоступен или отменён. Выберите файл на Android.":"Не удалось обновить данные. Проверьте доступ и свободное место.");
       retry = ()=>void run(request,then,target);
       return false;
     }
   }
   function load(target:Mode) {
     if (busy()) return;
-    if (target==="practice") libraries.practice = new Library("practice");
+    if (target==="practice") {
+      libraries.practice.dispose();
+      libraries.practice = new Library("practice");
+    }
     void run("load",()=>{
       filter.set(state().scope.limit?{...state().scope,group:"all"}:defaults);
       page.set("home");
@@ -109,20 +117,36 @@ function App() {
     return true;
   }
   BackHandler.on("press",back);
-  load("selected");
   effect(()=>{
-    if (lifecycle()!=="active") preview.set("");
-    else untracked(()=>{
-      if (mode()==="selected" && !busy()) void run("load");
+    const active = lifecycle()==="active";
+    void Promise.resolve().then(()=>{
+      if (!active) hidden.set(true);
+      else if (mode()==="selected" && !busy()) {
+        void run("load",()=>{
+          if (state().scope.limit) filter.set({...state().scope,group:"all"});
+          if (page()==="inspect" && !current()) page.set("home");
+        });
+      } else if (mode()!=="selected") hidden.set(false);
     });
   });
+  const image = resource(()=>{
+    if (state().current===null || mode()!=="selected" || hidden() || lifecycle()!=="active" || (page()!=="deck" && page()!=="inspect")) return null;
+    return {revision:state().rev,index:state().current!};
+  },async key=>{
+    const data = await libraries.selected.preview(key.revision,key.index);
+    return {...key,data};
+  });
+  const preview = () => {
+    const entry = image();
+    return !image.loading() && entry?.revision===state().rev && entry.index===state().current ? entry.data ?? "" : "";
+  };
   async function decide(verdict:Verdict) {
     const index = state().current;
     if (index===null) return false;
     return run({action:"decide",index,verdict},()=>{
       const message = {mark:"Отмечено",keep:"Оставлено",skip:"Отложено"}[verdict];
       announce(current()?`${message}. ${state().cursor+1} из ${state().total}. ${current()!.name}`:message);
-    });
+    },mode(),duration(motion.exit));
   }
   const undo = () => void run({action:"undo"},()=>announce("Решение отменено"));
 
@@ -146,11 +170,12 @@ function App() {
           <Note text={error()}/>
           <Action label="Повторить" press={()=>retry?.()}/>
         </If>
+        <If when={!hidden()}>
         <If when={page()==="home"}>
           <Scroll class="flex-1" contentClass="gap-3 py-2">
             <If when={state().rows.length} else={
               <View class="gap-3">
-                <View class="h-48"><Preview sample item={{index:0,family:"photo",name:"Закат",album:"",albumKey:"",size:null,month:"",verdict:null,session:null,canMark:true,protected:false}} content=""/></View>
+                <View class="h-48 rounded-[20px] bg-card overflow-hidden"><Sample index={0} family="photo"/></View>
                 <Title text="Разберите файлы по одному"/>
                 <Text class="text-base text-foreground">В тренировке смахните влево, чтобы отметить, вправо, чтобы оставить. Можно нажимать кнопки.</Text>
                 <Note text="Личные файлы доступны только для просмотра. FileSwiper ничего не удаляет."/>
@@ -211,7 +236,7 @@ function App() {
         </If>
         <If when={page()==="inspect" ? current() : null}>
           {item=><View class="flex-1 gap-3">
-            <Preview item={item()} content={preview()} sample={mode()!=="selected"} zoom={zoom()}/>
+            <Preview inspect item={item()} content={preview()} sample={mode()!=="selected"} zoom={zoom()}/>
             <Text class="text-xl font-semibold text-foreground">{item().name}</Text>
             <Note text={`${families[item().family]} · ${item().album} · ${title(item().month,[])} · ${size(item().size)}`}/>
             <If when={preview().startsWith("data:image/")}><Action label={zoom()?"Вписать":"Увеличить"} press={()=>zoom.set(!zoom())}/></If>
@@ -264,6 +289,7 @@ function App() {
         <If when={page()==="settings"}>
           <Scroll class="flex-1" contentClass="gap-3">
             <Title text="Настройки"/>
+            <If when={mode()==="selected"}><Action label="Доступ к файлам" press={()=>page.set("sources")}/></If>
             <Note text="История хранится на устройстве. Сброс истории не снимает отметки. Ни одно действие не удаляет файлы."/>
             <Note text={`Всего: ${state().rows.length} · Оставлено: ${count("keep")} · Отложено: ${count("skip")} · Отмечено: ${count("mark")}`}/>
             <If when={count("keep")}><Action label="Просмотреть оставленные" press={()=>filters("kept")}/></If>
@@ -275,9 +301,20 @@ function App() {
           </Scroll>
         </If>
         <If when={page()==="sources"}>
-          <Title text="Выбор файлов"/>
-          <Note text="В этой сборке доступна тренировка без доступа к хранилищу."/>
-          <Action label="Попробовать 3 примера" press={()=>load("practice")}/>
+          <Scroll class="flex-1" contentClass="gap-3">
+            <Title text="Выбор файлов"/>
+            <Note text="Выберите тип, затем до 200 файлов в окне Android. Приложение сохранит доступ только для чтения, если источник разрешит. Вы сможете оставить или пропустить файл."/>
+            <Each of={kinds}>{kind=>
+              <Row label={families[kind()]} detail={`Выбрано: ${state().rows.filter(r=>r.family===kind()).length} · Только чтение`}
+                press={()=>void run(`pick:${kind()}`,()=>{filter.set(defaults);page.set("home");})}/>
+            }</Each>
+            <If when={state().rows.length}>
+              <Note text="При отключении сбросятся доступ и местная история выбранных файлов."/>
+              <Action label="Отключить все файлы" disabled={busy()} press={()=>void run("disconnect",()=>page.set("home"))}/>
+            </If>
+            <Action label="Попробовать 3 примера" tone="plain" press={()=>load("practice")}/>
+          </Scroll>
+        </If>
         </If>
       </View>
     </If>

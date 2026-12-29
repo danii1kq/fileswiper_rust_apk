@@ -1,16 +1,20 @@
 import { Button } from "nsh/base";
-import { Image, reduceMotion, signal, Text, View, windowSize, type GestureResponderEvent } from "nsh";
+import { Image, reduceMotion, Scroll, signal, Text, View, windowSize, type GestureResponderEvent } from "nsh";
 import { families, size, swipe, title, type FileRow, type Verdict } from "../session";
 import { Action, duration, motion, Note } from "./controls";
 import { Sample } from "./samples";
 
-export function Preview(p: {item:FileRow; sample:boolean; content:string; zoom?:boolean}) {
+export function Preview(p: {item:FileRow; sample:boolean; content:string; zoom?:boolean; inspect?:boolean}) {
   return <View class="flex-1 min-h-32 rounded-[20px] bg-card overflow-hidden justify-center items-center">
     <If when={p.sample} else={
       <If when={p.content.startsWith("data:image/")} else={
         <View class="gap-2 p-4">
           <Text class="text-xl font-semibold text-foreground">{families[p.item.family]}</Text>
-          <Note text={p.content || "Миниатюра недоступна"}/>
+          <If when={p.inspect && p.content} else={
+            <Text class="text-sm text-muted-foreground" style={{numberOfLines:5}}>{p.content || "Миниатюра недоступна"}</Text>
+          }>
+            <Scroll class="flex-1"><Note text={p.content}/></Scroll>
+          </If>
         </View>
       }>
         <Image src={p.content} class="w-full flex-1" style={{objectFit:p.zoom?"cover":"contain"}}

@@ -76,7 +76,8 @@ impl Ledger {
             }
             book.cursor = positions.get(book.cursor).copied().unwrap_or(kept);
             book.changes.retain(|change| {
-                allowed.contains(&change.key) && book.queue.get(change.position) == Some(&change.key)
+                allowed.contains(&change.key)
+                    && book.queue.get(change.position) == Some(&change.key)
             });
             for change in &mut book.changes {
                 change.position = positions[change.position];
