@@ -1,0 +1,160 @@
+import {test, after} from 'node:test'
+import assert from 'node:assert/strict'
+import {readFileSync} from 'node:fs'
+import {build} from 'esbuild'
+import {chromium} from 'playwright-core'
+
+const bundle=await build({
+  stdin:{contents:'export {fixture} from "../src/test/fixture"; export {controller} from "../src/controller"',resolveDir:process.cwd()},
+  write:false,format:"esm",bundle:true,
+})
+const {fixture,controller}=await import("data:text/javascript;base64,"+Buffer.from(bundle.outputFiles[0].contents).toString("base64"))
+const browser=await chromium.launch({executablePath:process.env.CHROME_PATH})
+after(()=>browser.close())
+
+async function setup(t,{width=390,height=820,dark=false,font=1,reduced=true}={}) {
+  const page=await browser.newPage({viewport:{width,height},hasTouch:true})
+  page.setDefaultTimeout(3500)
+  const errors=[]
+  page.on("pageerror",err=>errors.push(err.message))
+  page.on("request",r=>{ if(r.url().startsWith("http"))errors.push(r.url()) })
+  t.after(async()=>{await page.close();assert.deepEqual(errors,[])})
+  const source=fixture()
+  if (process.env.SAMPLE_PNG) {
+    const image="data:image/png;base64,"+readFileSync(process.env.SAMPLE_PNG).toString("base64")
+    source.preview=async (_,index)=>index===0?image:null
+  }
+  let model
+  const app=controller(source,m=>{
+    model=m
+    void page.evaluate(data=>window.dispatchEvent(new MessageEvent("message",{data})),JSON.stringify({...m,font,dark,reduced})).catch(()=>{})
+  },()=>{})
+  await page.exposeFunction("native",async raw=>{
+    if(raw==="ready") return app.resume()
+    const c=JSON.parse(raw)
+    if (c.action!=="cover") return app.receive(c)
+    const image=await app.cover(c)
+    await page.evaluate(data=>window.dispatchEvent(new MessageEvent("message",{data})),
+      JSON.stringify({cover:true,period:c.period,rev:c.rev,image}))
+  })
+  await page.addInitScript(()=>{window.nsh={postMessage:data=>window.native(data)}})
+  await page.goto(new URL("dist/index.html",import.meta.url).href)
+  const click=name=>page.getByRole("button",{name,exact:typeof name==="string"}).first().click()
+  const see=text=>page.getByText(text,{exact:true}).first().waitFor()
+  const shot=async name=>{
+    if (process.env.SHOTS) {
+      await page.waitForTimeout(500)
+      await page.screenshot({path:process.env.SHOTS+"/"+name+".png"})
+    }
+  }
+  await see("Январь 2026")
+  return {page,app,click,see,shot,model:()=>model}
+}
+
+test("Month selection, swipe threshold, undo, folder, native viewer, progress",async t=>{
+  const {page,app,click,see,model,shot}=await setup(t,{reduced:false})
+  if(process.env.SAMPLE_PNG) await page.locator(".album-photo").first().waitFor()
+  const track=page.locator(".meter").first()
+  assert.equal(await track.locator(":scope > span:nth-child(2)").evaluate(el=>getComputedStyle(el).display),"none")
+  await shot("months-light")
+  await click(/^Январь 2026/)
+  await see("Первый.jpg")
+  const stage=page.getByRole("button",{name:/Просмотреть:/})
+  const drag=async dx=>{
+    const box=await stage.boundingBox()
+    const x=box.x+box.width/2,y=box.y+box.height/2
+    await page.mouse.move(x,y)
+    await page.mouse.down()
+    await page.mouse.move(x+dx,y,{steps:12})
+    await page.mouse.up()
+  }
+  await shot("deck-light")
+  if (process.env.SHOTS) {
+    await page.evaluate(()=>document.documentElement.classList.add("dark"))
+    await shot("deck-dark")
+    await page.evaluate(()=>document.documentElement.classList.remove("dark"))
+  }
+  await drag(-34)
+  await see("Первый.jpg")
+  await drag(-150)
+  await see("Второй.mp4")
+  assert.equal(model().state.marks.length,1)
+  await click("Отменить шаг")
+  await see("Первый.jpg")
+  await click("Показать в папке")
+  await click("Просмотреть файл")
+  assert.equal(model().page,"inspect")
+  app.back()
+  await see("Первый.jpg")
+  await drag(145)
+  await see("Второй.mp4")
+  await click("Назад")
+  await page.getByText("Осталось: 1",{exact:true}).first().waitFor()
+  await page.waitForTimeout(250)
+  const fill=await track.evaluate(el=>{
+    const rect=el.getBoundingClientRect()
+    return (el.firstElementChild.getBoundingClientRect().right-rect.left)/rect.width
+  })
+  assert.ok(Math.abs(fill-.5)<.01)
+  assert.equal(model().state.marks.length,0)
+})
+test("Material chips, sorting sheet, empty filter and reset",async t=>{
+  const {page,click,see,model,shot}=await setup(t,{dark:true})
+  await shot("months-dark")
+  await click("Видео")
+  await see("Январь 2026")
+  await click("Фильтры")
+  await see("Сортировка")
+  await shot("filters-dark")
+  await page.getByText("Сначала новые",{exact:true}).click()
+  await see("Январь 2026")
+  assert.equal(model().state.sort,"newest")
+  assert.equal(model().state.family,"video")
+  await click("Аудио")
+  await click("Сбросить фильтры")
+  await see("Ноябрь 2025")
+})
+test("Review and native confirmation boundary",async t=>{
+  const {app,click,see,model,shot}=await setup(t)
+  await click(/^За всё время/)
+  await click("Убрать")
+  await see("Второй.mp4")
+  await click("К удалению: 1")
+  await see("Продолжить")
+  await shot("review-light")
+  await click("Оставить Первый.jpg")
+  await see("Второй.mp4")
+  await click("Убрать")
+  await see("Третий.pdf")
+  await click("К удалению: 1")
+  await click("Продолжить")
+  assert.equal(model().page,"confirm")
+  await app.receive({action:"confirm",rev:model().state.rev})
+  assert.equal(model().page,"confirm")
+  await app.confirm()
+  await see("В корзине: 1")
+  await click("Готово")
+  await see("Январь 2026")
+})
+test("Read-only card, folder unavailable and completion",async t=>{
+  const {click,see}=await setup(t)
+  await click(/^Декабрь/)
+  await click("Пропуск")
+  await see("Всё просмотрено")
+  await click("Выбрать другой месяц")
+  await click(/^Без даты/)
+  await click("Показать в папке")
+  await see("Не удалось открыть папку. Проверьте доступ к файлу и наличие проводника.")
+  await click("Оставить")
+  await see("Всё просмотрено")
+})
+for(const [width,height,font] of [[320,640,1.3],[740,360,1]])test("Controls at "+width,async t=>{
+  const {page,click,see,shot}=await setup(t,{width,height,font,dark:true})
+  await click(/^За всё время/)
+  await see("Первый.jpg")
+  await shot("deck-"+width)
+  for (const name of ["Оставить","Убрать","Показать в папке","Отменить шаг"]) {
+    const box=await page.getByRole("button",{name,exact:true}).boundingBox()
+    assert.ok(box.height>=48 && box.width>=48 && box.x>=0 && box.x+box.width<=width && box.y+box.height<=height,name)
+  }
+})
