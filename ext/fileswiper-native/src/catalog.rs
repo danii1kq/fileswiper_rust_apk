@@ -9,8 +9,6 @@ use rand::rngs::SmallRng;
 use crate::model::Item;
 
 const DIGIT_SORT_RANK: u32 = 500;
-const MIN_PLAUSIBLE_YEAR: i32 = 1970;
-const MAX_PLAUSIBLE_YEAR: i32 = 2100;
 
 /// Returns the calendar month of an item in the requested local zone.
 ///
@@ -18,7 +16,7 @@ const MAX_PLAUSIBLE_YEAR: i32 = 2100;
 /// such as `+03:00` or `-0530`, or `UTC`. Timestamps that are missing or
 /// implausible, and unrecognised zones, produce `unknown`.
 pub fn month(item: &Item, zone: &str) -> String {
-    let Some(ms) = trusted_date_ms(item) else {
+    let Some(ms) = item.date_ms() else {
         return "unknown".to_string();
     };
     let Some(utc) = Utc.timestamp_millis_opt(ms).single() else {
@@ -68,7 +66,7 @@ pub fn order(items: &mut [Item], sort: &str, seed: u64, limit: usize) {
     match sort {
         "newest" => {
             items.sort_by_cached_key(|item| {
-                let date = trusted_date_ms(item);
+                let date = item.date_ms();
                 (
                     date.is_none(),
                     Reverse(date.unwrap_or(i64::MIN)),
@@ -78,7 +76,7 @@ pub fn order(items: &mut [Item], sort: &str, seed: u64, limit: usize) {
         }
         "oldest" => {
             items.sort_by_cached_key(|item| {
-                let date = trusted_date_ms(item);
+                let date = item.date_ms();
                 (date.is_none(), date.unwrap_or(i64::MAX), item.key())
             });
         }
@@ -101,20 +99,6 @@ pub fn order(items: &mut [Item], sort: &str, seed: u64, limit: usize) {
             items.sort_by_cached_key(|item| (NaturalKey::new(&item.name), item.key()));
         }
     }
-}
-
-fn trusted_date_ms(item: &Item) -> Option<i64> {
-    item.date_ms().filter(|&ms| plausible_date_ms(ms))
-}
-
-fn plausible_date_ms(ms: i64) -> bool {
-    if ms <= 0 {
-        return false;
-    }
-    let Some(dt) = Utc.timestamp_millis_opt(ms).single() else {
-        return false;
-    };
-    (MIN_PLAUSIBLE_YEAR..=MAX_PLAUSIBLE_YEAR).contains(&dt.year())
 }
 
 fn parse_fixed_zone(zone: &str) -> Option<FixedOffset> {
