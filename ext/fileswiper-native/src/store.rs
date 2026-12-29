@@ -46,6 +46,13 @@ impl Store {
         }
     }
 
+    pub fn forget(&self, scope: &str) -> Result<(), String> {
+        self.0
+            .execute("DELETE FROM library WHERE scope = ?1", [scope])
+            .map(|_| ())
+            .map_err(|_| "storage".into())
+    }
+
     pub fn save(&self, scope: &str, revision: u32, value: &impl Serialize) -> Result<(), String> {
         let data = serde_json::to_string(value).map_err(|_| "invalid snapshot")?;
         let changes = self
