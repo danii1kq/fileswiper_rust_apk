@@ -205,6 +205,7 @@ struct ColumnIndexes {
     name: i32,
     size: i32,
     mime: i32,
+    taken: i32,
     modified: i32,
     added: i32,
     location: i32,
@@ -224,6 +225,7 @@ fn projection_for(sdk: i32) -> Vec<&'static str> {
     ];
     if sdk >= 29 {
         columns.push("relative_path");
+        columns.push("datetaken");
     } else {
         columns.push("_data");
     }
@@ -248,6 +250,11 @@ fn column_indexes(
         name: column_index(env, cursor, "_display_name")?,
         size: column_index(env, cursor, "_size")?,
         mime: column_index(env, cursor, "mime_type")?,
+        taken: if sdk >= 29 {
+            column_index(env, cursor, "datetaken")?
+        } else {
+            -1
+        },
         modified: column_index(env, cursor, "date_modified")?,
         added: column_index(env, cursor, "date_added")?,
         location: column_index(env, cursor, location)?,
@@ -500,6 +507,7 @@ struct Row {
     family: String,
     mime: Option<String>,
     size: Option<u64>,
+    taken_ms: Option<i64>,
     modified_ms: Option<i64>,
     added_ms: Option<i64>,
     generation_modified: Option<i64>,
@@ -537,7 +545,7 @@ impl Row {
             album_id: self.album_id.clone(),
             album: self.album.clone(),
             size: self.size,
-            taken_ms: None,
+            taken_ms: self.taken_ms,
             modified_ms: self.modified_ms,
             added_ms: self.added_ms,
             capability: self.capability(sdk),
@@ -586,6 +594,8 @@ fn read_row_with_uri(
     {
         return Ok(None);
     }
+    // MediaStore reports the capture time in milliseconds; the other two are seconds.
+    let taken_ms = cursor_i64(env, cursor, columns.taken)?;
     let modified_ms = seconds_to_ms(cursor_i64(env, cursor, columns.modified)?);
     let added_ms = seconds_to_ms(cursor_i64(env, cursor, columns.added)?);
     let generation_modified = if columns.generation_modified >= 0 {
@@ -617,6 +627,7 @@ fn read_row_with_uri(
         family: family.to_string(),
         mime,
         size,
+        taken_ms,
         modified_ms,
         added_ms,
         generation_modified,

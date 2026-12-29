@@ -146,9 +146,15 @@ impl Review {
     fn select(&mut self, zone: &str) {
         let active = format!("{}/{}/{}", self.family, self.sort, self.period);
         // Decisions are shared across filters. Keep just the current undo stack.
-        self.log
-            .books
-            .retain(|key, book| key == &active && book.zone == zone);
+        let keep = self.log.books.get(&active).is_some_and(|book| {
+            book.zone == zone
+                && book.queue.iter().all(|key| {
+                    self.positions
+                        .get(key)
+                        .is_some_and(|i| self.includes(&self.catalogue[*i], zone))
+                })
+        });
+        self.log.books.retain(|key, _| keep && key == &active);
         self.log.active.clone_from(&active);
         self.total = 0;
         self.done = 0;
@@ -438,6 +444,31 @@ mod tests {
         assert_eq!(r.view("UTC")["current"]["index"], 2);
         assert_eq!(r.marks(), [0]);
         assert!(select(&mut r, "2025-13").is_err());
+    }
+
+    #[test]
+    fn capture_time_changes_cannot_leave_a_card_in_the_wrong_month() {
+        let mut r = library(1);
+        let mut files = r.catalogue.as_ref().clone();
+        files[0].family = "photo".into();
+        files[0].taken_ms = Some(1735689600000);
+        files[0].modified_ms = Some(1733011200000);
+        r.replace(files.clone(), true, "UTC");
+        r.apply(
+            Command::Order {
+                family: "all".into(),
+                sort: "largest".into(),
+                period: "2025-01".into(),
+            },
+            "UTC",
+        )
+        .unwrap();
+        assert_eq!(r.view("UTC")["total"], 1);
+        files[0].taken_ms = None;
+        r.replace(files, true, "UTC");
+        assert_eq!(r.view("UTC")["total"], 0);
+        assert!(r.view("UTC")["current"].is_null());
+        assert_eq!(r.periods("UTC")[1]["period"], "2024-12");
     }
 
     #[test]
