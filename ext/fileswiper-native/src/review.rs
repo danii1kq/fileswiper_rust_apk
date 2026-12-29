@@ -12,12 +12,23 @@ const BATCH: usize = 100;
 #[derive(Deserialize)]
 #[serde(tag = "action", rename_all = "camelCase")]
 pub enum Command {
-    Decide { index: usize, verdict: Verdict },
+    Decide {
+        index: usize,
+        verdict: Verdict,
+    },
     Undo,
-    Keep { index: usize },
-    Order { family: String, sort: String },
+    Keep {
+        index: usize,
+    },
+    Order {
+        family: String,
+        sort: String,
+        period: String,
+    },
     Restart,
-    Confirm { indices: Vec<usize> },
+    Confirm {
+        indices: Vec<usize>,
+    },
 }
 
 // Only SAF selections need persisted file metadata. MediaStore is the source of
@@ -30,6 +41,7 @@ pub struct Review {
     log: Ledger,
     family: String,
     sort: String,
+    period: String,
     pending: Vec<String>,
     #[serde(skip)]
     pub device: bool,
@@ -39,6 +51,10 @@ pub struct Review {
     positions: Arc<BTreeMap<String, usize>>,
     #[serde(skip)]
     pub interrupted: bool,
+    #[serde(skip)]
+    total: usize,
+    #[serde(skip)]
+    done: usize,
 }
 
 impl Review {
@@ -75,12 +91,78 @@ impl Review {
         self.catalogue = Arc::new(files);
         self.log
             .retain_accessible(&self.positions.keys().cloned().collect());
+        self.select(zone);
+    }
+
+    /// Only requested on the month screen. The swipe response stays bounded.
+    pub fn periods(&self, zone: &str) -> Vec<Value> {
+        #[derive(Default)]
+        struct Summary {
+            count: usize,
+            done: usize,
+            size: u64,
+            unknown: usize,
+        }
+        let mut groups = BTreeMap::<String, Summary>::new();
+        for (key, index) in self.positions.iter() {
+            let item = &self.catalogue[*index];
+            if self.family != "all" && self.family != item.family {
+                continue;
+            }
+            let done = self.log.decisions.contains_key(key);
+            for period in [String::new(), month(item, zone)] {
+                let group = groups.entry(period).or_default();
+                group.count += 1;
+                group.done += usize::from(done);
+                group.size = group.size.saturating_add(item.size.unwrap_or_default());
+                group.unknown += usize::from(item.size.is_none());
+            }
+        }
+        let mut result: Vec<_> = groups.into_iter().collect();
+        result.sort_by(|(a, _), (b, _)| {
+            let rank = |s: &str| match s {
+                "" => 0,
+                "unknown" => 2,
+                _ => 1,
+            };
+            rank(a).cmp(&rank(b)).then_with(|| b.cmp(a))
+        });
+        result
+            .into_iter()
+            .map(|(period, group)| {
+                json!({
+                    "period":period, "count":group.count, "done":group.done,
+                    "size":group.size.to_string(), "unknown":group.unknown
+                })
+            })
+            .collect()
+    }
+
+    fn includes(&self, item: &Item, zone: &str) -> bool {
+        (self.family == "all" || item.family == self.family)
+            && (self.period.is_empty() || month(item, zone) == self.period)
+    }
+
+    fn select(&mut self, zone: &str) {
+        let active = format!("{}/{}/{}", self.family, self.sort, self.period);
+        // Decisions are shared across filters. Keep just the current undo stack.
+        self.log
+            .books
+            .retain(|key, book| key == &active && book.zone == zone);
+        self.log.active.clone_from(&active);
+        self.total = 0;
+        self.done = 0;
+        for (key, i) in self.positions.iter() {
+            if self.includes(&self.catalogue[*i], zone) {
+                self.total += 1;
+                self.done += usize::from(self.log.decisions.contains_key(key));
+            }
+        }
         self.fill(zone);
     }
 
     fn fill(&mut self, zone: &str) {
-        let active = format!("{}/{}", self.family, self.sort);
-        self.log.active.clone_from(&active);
+        let active = self.log.active.clone();
         if let Some(book) = self.log.books.get_mut(&active) {
             let mut tail = book.queue.split_off(book.cursor);
             tail.retain(|k| !self.log.decisions.contains_key(k));
@@ -92,7 +174,7 @@ impl Review {
         let queue: Vec<_> = self
             .catalogue
             .iter()
-            .filter(|f| self.family == "all" || f.family == self.family)
+            .filter(|f| self.includes(f, zone))
             .map(Item::key)
             .filter(|key| !self.log.decisions.contains_key(key))
             .take(BATCH)
@@ -130,36 +212,61 @@ impl Review {
                 }
                 let key = item.key();
                 self.log.decide(&key, verdict, self.revision)?;
+                self.done += 1;
                 if self.log.book().and_then(Book::current).is_none() {
                     self.fill(zone);
                 }
             }
-            Command::Undo => self.log.undo()?,
+            Command::Undo => {
+                self.log.undo()?;
+                self.done = self.done.saturating_sub(1);
+            }
             Command::Keep { index } => {
                 let key = self.item(index)?.key();
                 self.log.edit_mark(&key, true, self.revision)?;
             }
-            Command::Order { family, sort } => {
+            Command::Order {
+                family,
+                sort,
+                period,
+            } => {
                 if !matches!(
                     family.as_str(),
                     "all" | "photo" | "video" | "audio" | "document"
                 ) || !matches!(sort.as_str(), "largest" | "newest" | "oldest" | "name")
+                    || (!period.is_empty()
+                        && period != "unknown"
+                        && (period.len() != 7
+                            || chrono::NaiveDate::parse_from_str(
+                                &format!("{period}-01"),
+                                "%Y-%m-%d",
+                            )
+                            .is_err()))
                 {
                     return Err("order".into());
                 }
                 self.family = family;
+                self.period = period;
                 if self.sort != sort {
                     self.sort = sort;
                     self.replace(self.catalogue.as_ref().clone(), self.device, zone);
                 } else {
-                    self.fill(zone);
+                    self.select(zone);
                 }
             }
             Command::Restart => {
-                self.log.decisions.retain(|_, d| d.verdict == Verdict::Mark);
+                let mut decisions = std::mem::take(&mut self.log.decisions);
+                decisions.retain(|key, d| {
+                    d.verdict == Verdict::Mark
+                        || self
+                            .positions
+                            .get(key)
+                            .is_some_and(|i| !self.includes(&self.catalogue[*i], zone))
+                });
+                self.log.decisions = decisions;
                 self.log.books.clear();
                 self.log.edit = None;
-                self.fill(zone);
+                self.select(zone);
             }
             Command::Confirm { indices } => {
                 // Match the complete list in the same order as the reviewed screen.
@@ -237,9 +344,9 @@ impl Review {
             .and_then(|b| b.queue.get(b.cursor + 1))
             .and_then(|k| self.positions.get(k));
         json!({"rev":self.revision,"device":self.device,"interrupted":self.interrupted,
-            "count":self.catalogue.len(),"family":self.family,"sort":self.sort,
+            "count":self.catalogue.len(),"family":self.family,"sort":self.sort,"period":self.period,
             "current":current.map(row),"next":next,"marks":self.marks().into_iter().map(row).collect::<Vec<_>>(),
-            "cursor":book.map_or(0,|b|b.cursor),"total":book.map_or(0,|b| b.queue.len()),
+            "cursor":self.done,"total":self.total,
             "canUndo":book.is_some_and(|b|b.can_undo(&self.log.decisions))})
     }
 }
@@ -270,6 +377,67 @@ mod tests {
             "UTC",
         )
         .unwrap();
+    }
+
+    #[test]
+    fn months_filter_counts_and_restart_respect_the_selected_scope() {
+        let mut r = library(4);
+        let mut files = r.catalogue.as_ref().clone();
+        for (i, f) in files.iter_mut().enumerate() {
+            f.family = if i == 1 { "video" } else { "photo" }.into();
+            f.added_ms = None;
+            f.modified_ms = None;
+            f.taken_ms = [
+                Some(1735689600000),
+                Some(1735689600000),
+                Some(1733011200000),
+                None,
+            ][i];
+            f.size = [Some(40), Some(30), Some(20), None][i];
+        }
+        r.replace(files, true, "UTC");
+        let groups = r.periods("UTC");
+        assert_eq!(
+            groups.iter().map(|g| &g["period"]).collect::<Vec<_>>(),
+            ["", "2025-01", "2024-12", "unknown"]
+        );
+        assert_eq!(groups[1]["size"], "70");
+        assert_eq!(groups[0]["unknown"], 1);
+        let select = |r: &mut Review, period: &str| {
+            r.apply(
+                Command::Order {
+                    family: "photo".into(),
+                    sort: "largest".into(),
+                    period: period.into(),
+                },
+                "UTC",
+            )
+        };
+        select(&mut r, "2025-01").unwrap();
+        assert_eq!(r.periods("UTC")[1]["count"], 1);
+        assert_eq!(r.view("UTC")["total"], 1);
+        mark(&mut r, 0);
+        assert!(r.view("UTC")["current"].is_null());
+        select(&mut r, "2024-12").unwrap();
+        assert_eq!(r.view("UTC")["current"]["index"], 2);
+        r.apply(
+            Command::Decide {
+                index: 2,
+                verdict: Verdict::Keep,
+            },
+            "UTC",
+        )
+        .unwrap();
+        select(&mut r, "unknown").unwrap();
+        assert_eq!(r.view("UTC")["current"]["index"], 3);
+        r.apply(Command::Restart, "UTC").unwrap();
+        assert_eq!(r.periods("UTC")[0]["done"], 2);
+        select(&mut r, "2024-12").unwrap();
+        assert!(r.view("UTC")["current"].is_null());
+        r.apply(Command::Restart, "UTC").unwrap();
+        assert_eq!(r.view("UTC")["current"]["index"], 2);
+        assert_eq!(r.marks(), [0]);
+        assert!(select(&mut r, "2025-13").is_err());
     }
 
     #[test]
@@ -389,6 +557,7 @@ mod tests {
             Command::Order {
                 family: "photo".into(),
                 sort: "newest".into(),
+                period: String::new(),
             },
             "UTC",
         )
