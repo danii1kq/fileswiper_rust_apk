@@ -65,6 +65,27 @@ pub struct Ledger {
 }
 
 impl Ledger {
+    pub fn retain_accessible(&mut self, allowed: &std::collections::BTreeSet<String>) {
+        self.decisions.retain(|key, _| allowed.contains(key));
+        for book in self.books.values_mut() {
+            let mut kept = 0;
+            let mut positions = Vec::with_capacity(book.queue.len());
+            for key in &book.queue {
+                positions.push(kept);
+                kept += usize::from(allowed.contains(key));
+            }
+            book.cursor = positions.get(book.cursor).copied().unwrap_or(kept);
+            book.changes.retain(|change| {
+                allowed.contains(&change.key) && book.queue.get(change.position) == Some(&change.key)
+            });
+            for change in &mut book.changes {
+                change.position = positions[change.position];
+            }
+            book.queue.retain(|key| allowed.contains(key));
+        }
+        self.edit = None;
+    }
+
     pub fn book(&self) -> Option<&Book> {
         self.books.get(&self.active)
     }

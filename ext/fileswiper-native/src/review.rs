@@ -71,6 +71,15 @@ fn album_key(item: &Item) -> String {
 }
 
 impl Review {
+    pub fn replace_selected(&mut self, mut items: Vec<Item>) {
+        let mut ids = BTreeSet::new();
+        items.retain(|i| i.capability == Capability::ViewOnly && ids.insert(i.id.clone()));
+        self.log
+            .retain_accessible(&items.iter().map(Item::key).collect());
+        self.items = items;
+        self.reconcile();
+    }
+
     pub fn samples(count: usize) -> Self {
         let mut items = fixtures::tiny();
         items.truncate(count);
@@ -292,9 +301,9 @@ impl Review {
                     "index": index, "name": item.name, "family": item.family,
                     "album": item.album, "albumKey": album_key(item), "month": month(item, zone),
                     "size": item.size.map(|n| n.to_string()), "protected": !self.allowed(item),
-                "canMark": item.capability != Capability::ViewOnly && self.allowed(item),
-                "uncertain": self.rehearsal.unresolved.contains(&key),
-                "trashed": self.rehearsal.trash.contains(&key),
+                    "canMark": item.capability != Capability::ViewOnly && self.allowed(item),
+                    "uncertain": self.rehearsal.unresolved.contains(&key),
+                    "trashed": self.rehearsal.trash.contains(&key),
                     "verdict": decision.map(|d| d.verdict), "session": decision.map(|d| d.session)
                 })
             })
@@ -322,6 +331,49 @@ mod tests {
             sort: "newest".into(),
             limit: 20,
         }
+    }
+
+    #[test]
+    fn scale_catalog_samples_twenty_distinct_versions() {
+        let mut r = Review {
+            items: fixtures::scale(50_000),
+            ..Review::default()
+        };
+        let start = std::time::Instant::now();
+        let mut scope = photos("all");
+        scope.sort = "shuffle".into();
+        scope.families = ["photo", "video", "audio", "document"]
+            .map(String::from)
+            .to_vec();
+        r.start(scope, "UTC", 42).unwrap();
+        let elapsed = start.elapsed();
+        let queue = &r.log.book().unwrap().queue;
+        assert_eq!(queue.len(), 20);
+        assert_eq!(queue.iter().collect::<BTreeSet<_>>().len(), 20);
+        eprintln!("50k synthetic rows, shuffle 20 (without rendering): {elapsed:?}");
+    }
+
+    #[test]
+    fn revocation_removes_private_keys_even_from_paused_history() {
+        let mut r = Review::samples(3);
+        for item in &mut r.items {
+            item.capability = Capability::ViewOnly;
+        }
+        r.items[0].id = "content://example/private".into();
+        r.start(photos("all"), "UTC", 1).unwrap();
+        r.apply(
+            Command::Decide {
+                index: 0,
+                verdict: Verdict::Keep,
+            },
+            "UTC",
+        )
+        .unwrap();
+        assert!(!r.view("UTC").to_string().contains("content://"));
+        r.replace_selected(r.items[1..].to_vec());
+        assert!(!serde_json::to_string(&r).unwrap().contains("content://"));
+        assert_eq!(r.view("UTC")["current"], 0);
+        assert!(!r.view("UTC")["canUndo"].as_bool().unwrap());
     }
 
     #[test]
