@@ -323,6 +323,8 @@ name = "fileswiper-native"
 version = "0.1.0"
 dependencies = [
  "nsh-core",
+ "serde",
+ "serde_json",
 ]
 
 [[package]]

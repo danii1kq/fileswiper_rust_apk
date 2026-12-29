@@ -1,5 +1,8 @@
 use nsh_core::prelude::*;
 
+pub mod fixtures;
+pub mod model;
+
 #[native_module("fileswiper-native")]
 fn native(registry: &mut Registry) {
     registry.class::<Counter>();
