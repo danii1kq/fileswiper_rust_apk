@@ -1,30 +1,41 @@
-import { announce, batch, effect, Image, lifecycle, List, resource, Scroll, signal, Text, View, windowSize } from "nsh";
+import { announce, batch, effect, lifecycle, List, resource, Scroll, signal, Text, token, View, windowSize } from "nsh";
 import { BackHandler } from "nsh/mobile";
 import { empty, families, location, periodName, size, totalSize, type Family, type Snapshot, type Sort, type Source, type Verdict } from "./session";
-import { Action, duration, Heading, motion, Note, Title } from "./ui/controls";
+import { Action, Brand, duration, enterPage, Heading, Icon, motion, Note, Prints, Title, Tray } from "./ui/controls";
 import { Deck } from "./ui/deck";
 import { Filters, Months } from "./ui/months";
 import { Viewer } from "./ui/viewer";
-import folder from "./ui/folder.svg";
 
 type Page="months"|"deck"|"options"|"inspect"|"review"|"confirm"|"result";
 
 function Access(p:{request:()=>void; pick:()=>void; message:string}) {
-  const short=()=>windowSize().height<660;
+  const short=()=>windowSize().height<695;
+  const reveal=enterPage();
   return <Scroll class="flex-1" contentStyle={{flexGrow:1}}>
-    <View class="flex-1 px-2 pt-4 pb-3">
-      <Title text="FileSwiper"/>
-      <View class="flex-1 justify-center items-center py-3">
-        <Image src={folder} accessibilityElementsHidden fadeDuration={0}
-          style={{width:"100%",maxWidth:340,height:short()?142:Math.min(285,windowSize().height*.32),objectFit:"contain"}}/>
+    <View class="flex-1 justify-between gap-3 py-3" style={reveal.style}>
+      <Brand/>
+      <View class="rounded-[28px] bg-cover overflow-hidden justify-center items-center py-3"
+        style={{backgroundImage:`linear-gradient(125deg, ${token("cover")}, ${token("cover-end")})`,flexGrow:1}}>
+        <Prints width={Math.min(370,windowSize().width-40)} height={short()?146:Math.min(335,windowSize().height*.32)}/>
+        <View class="flex-row gap-2 items-center justify-center pb-1">
+          <View class="bg-mark rounded-full px-3 py-2 flex-row gap-1 items-center">
+            <Icon small name="back" ink="mark-foreground"/><Text class="font-bold text-sm text-mark-foreground">Убрать</Text>
+          </View>
+          <View class="bg-keep rounded-full px-3 py-2 flex-row gap-1 items-center">
+            <Text class="font-bold text-sm text-keep-foreground">Оставить</Text><Icon small name="arrow" ink="keep-foreground"/>
+          </View>
+        </View>
       </View>
-      <View class="gap-3 pb-6">
-        <Title large text="Разберите файлы по месяцам"/>
-        <Text class="text-base leading-6 text-muted-foreground">Выберите месяц и тип файлов. Смахните влево, чтобы отметить файл, или вправо, чтобы оставить.</Text>
-        <Note text={p.message || "Разрешите доступ в настройках Android. Файлы попадут в корзину только после подтверждения."}/>
+      <View class="gap-2 px-1 py-1">
+        <Title large={!short()} text="Разберите файлы по месяцам"/>
+        <Text class="text-base leading-6 text-muted-foreground">Смахивайте карточки влево или вправо. В корзину файлы попадут только после подтверждения.</Text>
+        <If when={p.message}><Text class="text-sm text-mark-foreground">{p.message}</Text></If>
       </View>
-      <Action label="Дать доступ ко всем файлам" tone="primary" press={p.request}/>
-      <Action label="Выбрать вручную" tone="plain" press={p.pick} hint="Просмотр без удаления"/>
+      <View class="gap-2">
+        <Action label="Дать доступ ко всем файлам" tone="primary" press={p.request}/>
+        <Action label="Выбрать вручную" tone="surface" press={p.pick} hint="Просмотр без удаления"/>
+        <Text class="text-center text-sm text-muted-foreground">При ручном выборе доступен только просмотр</Text>
+      </View>
     </View>
   </Scroll>;
 }
@@ -135,7 +146,7 @@ export function FileSwiper(p:{library:Source}) {
     <If when={lifecycle()==="active"}>
       <View class="flex-1 px-4">
         <If when={loading()}>
-          <View class="flex-1 justify-center items-center gap-3"><Title text="FileSwiper"/><Note text="Проверяем файлы…"/></View>
+          <View class="flex-1 justify-center items-center gap-3"><Brand/><Note text="Проверяем файлы…"/></View>
         </If>
         <If when={error()}>
           <View class="flex-1 justify-center gap-4">
@@ -159,8 +170,7 @@ export function FileSwiper(p:{library:Source}) {
                     <Text class="text-base font-bold text-foreground" style={{numberOfLines:1}}>{periodName(state().period)}</Text>
                     <Note single text={`${families[state().family]} · ${Math.min(state().total,state().cursor+1)} из ${state().total}`}/>
                   </View>
-                  <Action icon="mark" tone={marks().length?"mark":"quiet"} label={String(marks().length)}
-                    accessibleName={tray()} disabled={busy() || !marks().length} press={()=>go("review")} id="tray"/>
+                  <Tray count={marks().length} busy={busy()} press={()=>go("review")}/>
                 </View>
                 <View class="h-1 bg-muted rounded-full overflow-hidden mb-3">
                   <View class="h-1 bg-primary rounded-full" style={{width:`${100*state().cursor/Math.max(1,state().total)}%`}}/>
