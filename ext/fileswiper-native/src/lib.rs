@@ -44,7 +44,8 @@ impl Library {
         {
             let mut picked = None;
             let mut command = request.as_str();
-            if command == "request" {
+            let request_device = command == "request";
+            if request_device {
                 android::device::request().await?;
                 command = "load";
             } else if command == "pick" {
@@ -78,10 +79,14 @@ impl Library {
                         .join("fileswiper.db"),
                 )?;
                 let granted = android::device::granted();
-                let device = granted && picked.as_ref().is_none_or(Vec::is_empty);
-                let scope = if device { "device" } else { "selected" };
                 let mut next;
                 if command == "load" {
+                    let device = state.load_device(
+                        granted,
+                        request_device,
+                        picked.as_ref().is_some_and(|files| !files.is_empty()),
+                    );
+                    let scope = if device { "device" } else { "selected" };
                     if !granted {
                         db.forget("device")?;
                     }

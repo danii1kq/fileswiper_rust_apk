@@ -58,6 +58,12 @@ pub struct Review {
 }
 
 impl Review {
+    /// Returning from Files, a viewer or the background refreshes the current
+    /// selection even if all-files access was already granted.
+    pub fn load_device(&self, granted: bool, requested: bool, picked: bool) -> bool {
+        granted && !picked && (requested || self.device || self.items.is_empty())
+    }
+
     pub fn item(&self, index: usize) -> Result<&Item, String> {
         self.catalogue.get(index).ok_or_else(|| "missing".into())
     }
@@ -383,6 +389,19 @@ mod tests {
             "UTC",
         )
         .unwrap();
+    }
+
+    #[test]
+    fn external_navigation_keeps_the_manual_scope_until_explicitly_switched() {
+        let mut review = library(1);
+        assert!(review.load_device(true, false, false));
+        assert!(!review.load_device(true, false, true));
+        let mut item = review.item(0).unwrap().clone();
+        item.capability = Capability::ViewOnly;
+        review.replace(vec![item], false, "UTC");
+        assert!(!review.load_device(true, false, false));
+        assert!(review.load_device(true, true, false));
+        assert!(!review.load_device(false, true, false));
     }
 
     #[test]
