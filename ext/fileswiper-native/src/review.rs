@@ -108,6 +108,7 @@ impl Review {
             done: usize,
             size: u64,
             unknown: usize,
+            covers: Vec<(bool, bool, usize)>,
         }
         let mut groups = BTreeMap::<String, Summary>::new();
         for (key, index) in self.positions.iter() {
@@ -122,6 +123,16 @@ impl Review {
                 group.done += usize::from(done);
                 group.size = group.size.saturating_add(item.size.unwrap_or_default());
                 group.unknown += usize::from(item.size.is_none());
+                if matches!(item.family.as_str(), "photo" | "video") {
+                    // Stable order across scans. Prefer unseen photos, then
+                    // video frames. Keep two alternatives for unsupported files.
+                    let rank = (done, item.family == "video", *index);
+                    let at = group.covers.partition_point(|v| *v < rank);
+                    if at < 3 {
+                        group.covers.insert(at, rank);
+                        group.covers.truncate(3);
+                    }
+                }
             }
         }
         let mut result: Vec<_> = groups.into_iter().collect();
@@ -138,7 +149,8 @@ impl Review {
             .map(|(period, group)| {
                 json!({
                     "period":period, "count":group.count, "done":group.done,
-                    "size":group.size.to_string(), "unknown":group.unknown
+                    "size":group.size.to_string(), "unknown":group.unknown,
+                    "covers":group.covers.iter().map(|c| c.2).collect::<Vec<_>>()
                 })
             })
             .collect()
@@ -427,6 +439,8 @@ mod tests {
             ["", "2025-01", "2024-12", "unknown"]
         );
         assert_eq!(groups[1]["size"], "70");
+        assert_eq!(groups[1]["covers"], json!([0, 1]));
+        assert_eq!(groups[2]["covers"], json!([2]));
         assert_eq!(groups[0]["unknown"], 1);
         let select = |r: &mut Review, period: &str| {
             r.apply(
@@ -440,6 +454,7 @@ mod tests {
         };
         select(&mut r, "2025-01").unwrap();
         assert_eq!(r.periods("UTC")[1]["count"], 1);
+        assert_eq!(r.periods("UTC")[1]["covers"], json!([0]));
         assert_eq!(r.view("UTC")["total"], 1);
         mark(&mut r, 0);
         assert!(r.view("UTC")["current"].is_null());

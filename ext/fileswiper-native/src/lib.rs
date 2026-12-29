@@ -157,7 +157,7 @@ impl Library {
         }
     }
 
-    /// Summarizes the current file type without exposing individual files.
+    /// Summarizes each period with revision-scoped preview candidates.
     pub async fn periods(this: Instance<Self>, revision: u32) -> Result<String, String> {
         let handle = this.with(|library| library.state.clone());
         blocking(move || {

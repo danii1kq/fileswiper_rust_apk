@@ -3,7 +3,7 @@ export const orders = {largest:"Сначала крупные", newest:"Снач
 export type Family = keyof typeof families;
 export type Sort = keyof typeof orders;
 export type Verdict = "mark" | "keep" | "skip";
-export type Period = {period:string; count:number; done:number; size:string; unknown:number};
+export type Period = {period:string; count:number; done:number; size:string; unknown:number; covers:number[]};
 export type ViewerPage = {
   kind:"image"|"pdf"|"text"|"video"|"audio"; data:string; pages:number; truncated?:boolean;
 };
