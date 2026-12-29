@@ -6,7 +6,7 @@
 
 <p align="center">
   <strong>Sort through your Android files one swipe at a time.</strong><br>
-  Start with the largest files, keep what matters, and review the rest before it goes to Trash.
+  Pick a month, open a file to take a closer look, and review your choices before moving anything to Trash.
 </p>
 
 <p align="center">
@@ -16,29 +16,34 @@
 </p>
 
 <p align="center">
-  <img src="docs/screenshots/access-light.png" width="30%" alt="FileSwiper asking for storage access and offering manual selection">
+  <img src="docs/screenshots/months-light.png" width="30%" alt="Month picker showing file counts and sizes">
   &nbsp;
-  <img src="docs/screenshots/deck-dark.png" width="30%" alt="A 20 MB file in dark mode with buttons to mark, undo, or keep">
+  <img src="docs/screenshots/filters-dark.png" width="30%" alt="File type and sort options in dark mode">
   &nbsp;
   <img src="docs/screenshots/review-light.png" width="30%" alt="The review list with one file marked and an option to remove it from the list">
 </p>
 
 <p align="center">
-  <sub>FileSwiper 1.1.0 · Russian interface · Light and dark themes · Screenshots from the Windows test host</sub>
+  <sub>FileSwiper 1.2.0 · Russian interface · Light and dark themes · Screenshots from the Windows test host</sub>
 </p>
 
 ## How it works
 
-Grant access once and FileSwiper opens the first file. The largest files come first by default. You can change the file type or sort order from the top-left menu, and pick up where you left off next time.
+After [granting access](docs/screenshots/access-light.png), you see [the month picker](docs/screenshots/months-dark.png) with file counts, sizes, and progress. Choose a month to open [the first card](docs/screenshots/deck-dark.png), or choose **За всё время** for all dates. Files with no usable date appear under **Без даты**.
+
+Use **Фильтры** to select photos, videos, audio, documents, or all files. Sort by size, date, or name. You can return to the month list at any time. Marks stay in one shared list across months and filters.
 
 | Action | What happens |
 | :--- | :--- |
+| **Tap the card** | Open the built-in viewer. Go back to the same card without making a decision. |
 | **Swipe left** · Убрать | Mark the file for review. The original stays in place. |
 | **Swipe right** · Оставить | Keep the file and move to the next card. |
 | **Tap the center arrow** | Undo the last swipe. |
 | **Open the trash icon** | Check the list and total size, unmark individual files, then confirm up to 100 files at once. |
 
-For supported files, the card shows an image thumbnail, a video frame, a PDF page, or a text excerpt. To take a closer look, open the file in another app with temporary read access to that file alone.
+### Built-in viewer
+
+Pinch to zoom and pan photos, flip through PDF pages, or read text. Tap Play for video or audio. Playback depends on Android's codecs. Photos up to 24 MiB are decoded at up to 2048 pixels on the long side. Text is limited to the first 128 KiB. You can also open supported files in another app with temporary read access to that file alone.
 
 > [!WARNING]
 > **Confirmation moves real files to Android's Trash.** This debug build still needs on-device verification. Try it with disposable files first. Recovery depends on your device and storage provider. FileSwiper cannot restore files or empty Trash, and moving files there may not free space immediately.
