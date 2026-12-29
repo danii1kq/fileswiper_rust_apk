@@ -6,7 +6,7 @@ import { Action, Note, Progress, Row, Title } from "./src/ui/controls";
 import { Deck, Preview } from "./src/ui/deck";
 import { Filters, Groups, type GroupBy } from "./src/ui/groups";
 
-type Page = "home" | "deck" | "inspect" | "review" | "receipt" | "settings" | "sources" | "groups" | "filters" | "protect" | "switch";
+type Page = "home" | "deck" | "inspect" | "review" | "receipt" | "settings" | "sources" | "groups" | "filters" | "protect" | "switch" | "confirm";
 
 function App() {
   const libraries = {selected:new Library("selected"), demo:new Library("demo"), practice:new Library("practice")};
@@ -29,6 +29,14 @@ function App() {
   }
   const current = () => state().current === null ? null : state().rows[state().current!];
   const marks = () => state().rows.filter(r=>r.verdict==="mark" && (all() || r.session===state().session));
+  const candidates = () => marks().filter(r=>r.canMark && r.family!=="document");
+  const simulated = signal(false);
+  function simulate(outcome:"approve"|"cancel"|"interrupted") {
+    void run({action:"simulate",operation:state().operation,outcome},()=>{
+      simulated.set(true);
+      page.set("receipt");
+    });
+  }
   const count = (v:Verdict, session=false) => state().rows.filter(r=>r.verdict===v && (!session || r.session===state().session)).length;
   const remaining = () => state().rows.filter(r=>eligible(r,filter())).length;
   let beforeReview: Page = "home";
@@ -76,6 +84,7 @@ function App() {
     });
   }
   function review() {
+    simulated.set(false);
     beforeReview = page();
     all.set(beforeReview==="home");
     page.set("review");
@@ -91,6 +100,7 @@ function App() {
       case "home": if (mode()==="selected") return false; load("selected"); break;
       case "inspect": page.set("deck"); break;
       case "review": page.set(beforeReview); break;
+      case "confirm": simulate("cancel"); break;
       case "protect": page.set("settings"); break;
       case "filters": page.set(returnTo); break;
       case "switch": page.set("home"); break;
@@ -216,19 +226,38 @@ function App() {
           <List class="flex-1" each={marks()} keyExtractor={r=>String(r.index)}>
             {row=><View class="py-3 gap-2 border-b border-border">
               <Text class="text-base font-semibold text-foreground">{row().name}</Text>
-              <Note text={`${row().album} · ${size(row().size)}${row().protected?" · Защищено":""}`}/>
+              <Note text={`${row().album} · ${size(row().size)}${row().uncertain?" · Нет подтверждения":row().protected?" · Защищено":row().family==="document"?" · Только черновик":""}`}/>
               <View class="flex-row gap-2">
-                <Action grow label="Снять" disabled={busy()} press={()=>void run({action:"edit",index:row().index,keep:false})}/>
-                <Action grow label="Оставить" tone="keep" disabled={busy()} press={()=>void run({action:"edit",index:row().index,keep:true})}/>
+                <Action grow label="Снять" disabled={busy() || row().uncertain} press={()=>void run({action:"edit",index:row().index,keep:false})}/>
+                <Action grow label="Оставить" tone="keep" disabled={busy() || row().uncertain} press={()=>void run({action:"edit",index:row().index,keep:true})}/>
               </View>
             </View>}
           </List>
           <If when={state().canRestore}><Action label="Вернуть отметку" press={()=>void run({action:"restoreMark"})}/></If>
-          <Note text="Отметки сохраняются только в демо. Оригиналы не изменятся."/>
-          <Action label="Итоги" tone="primary" press={()=>page.set("receipt")}/>
+          <Note text="Это учебный черновик. Оригиналы не изменятся."/>
+          <If when={state().unresolved}><Action label="Сверить учебные файлы" press={()=>void run({action:"recheck"})}/></If>
+          <If when={candidates().length}>
+            <Action label={`Учебная корзина: ${candidates().length}`} tone="primary"
+              press={()=>void run({action:"prepare",indices:candidates().map(r=>r.index)},()=>page.set("confirm"))}/>
+          </If>
+          <Action label="Итоги" press={()=>page.set("receipt")}/>
+        </If>
+        <If when={page()==="confirm"}>
+          <Title text="Учебная корзина"/>
+          <Note text="Выберите результат имитации. Запрос к Android не отправляется."/>
+          <Scroll class="flex-1" contentClass="gap-2">
+            <Each of={candidates()}>{r=><Note text={`${r().name} · ${r().album} · ${size(r().size)}`}/>}</Each>
+          </Scroll>
+          <Action label="Отменить" press={()=>simulate("cancel")}/>
+          <Action label="Оставить один без подтверждения" press={()=>simulate("interrupted")}/>
+          <Action label="Подтвердить в демо" tone="primary" press={()=>simulate("approve")}/>
         </If>
         <If when={page()==="receipt"}>
           <Title text="Проверка завершена"/>
+          <If when={simulated()}>
+            <Text class="text-base text-foreground">{state().canceled?"Отменено. Отметки сохранены.":`В учебной корзине: ${state().confirmed} · Без подтверждения: ${state().unresolved}`}</Text>
+            <Action label="К черновику" press={()=>{simulated.set(false);page.set("review");}}/>
+          </If>
           <Note text={`В черновике: ${marks().length}. Файлы не изменены.`}/>
           <Action label="Готово" tone="primary" press={home}/>
         </If>
@@ -239,6 +268,7 @@ function App() {
             <Note text={`Всего: ${state().rows.length} · Оставлено: ${count("keep")} · Отложено: ${count("skip")} · Отмечено: ${count("mark")}`}/>
             <If when={count("keep")}><Action label="Просмотреть оставленные" press={()=>filters("kept")}/></If>
             <If when={count("skip")}><Action label="Просмотреть отложенные" press={()=>filters("skipped")}/></If>
+            <If when={state().trash}><Action label="Вернуть из учебной корзины" press={()=>void run({action:"resetDemo"})}/></If>
             <If when={state().rows.length}><Action label="Защита альбомов" press={()=>{query.set("");page.set("protect");}}/></If>
             <Action label="Очистить историю" press={()=>void run({action:"clearHistory"})}/>
             <Action label="Снять все отметки" disabled={!count("mark")} press={()=>void run({action:"discardMarks"})}/>

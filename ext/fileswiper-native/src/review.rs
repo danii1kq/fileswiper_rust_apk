@@ -28,6 +28,28 @@ pub enum Command {
     ClearHistory,
     DiscardMarks,
     Protect { album: String },
+    Prepare { indices: Vec<usize> },
+    Simulate { operation: u32, outcome: Outcome },
+    Recheck,
+    ResetDemo,
+}
+
+#[derive(Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub enum Outcome {
+    Cancel,
+    Approve,
+    Interrupted,
+}
+
+#[derive(Clone, Default, Serialize, Deserialize)]
+struct Rehearsal {
+    operation: u32,
+    pending: Vec<String>,
+    unresolved: BTreeSet<String>,
+    trash: BTreeSet<String>,
+    confirmed: usize,
+    canceled: bool,
 }
 
 #[derive(Clone, Default, Serialize, Deserialize)]
@@ -37,6 +59,8 @@ pub struct Review {
     log: Ledger,
     scope: Scope,
     protected: BTreeSet<String>,
+    #[serde(default)]
+    rehearsal: Rehearsal,
 }
 
 fn album_key(item: &Item) -> String {
@@ -57,7 +81,10 @@ impl Review {
     }
 
     fn allowed(&self, item: &Item) -> bool {
-        !item.protected && !self.protected.contains(&album_key(item))
+        !item.protected
+            && !self.protected.contains(&album_key(item))
+            && !self.rehearsal.trash.contains(&item.key())
+            && !self.rehearsal.unresolved.contains(&item.key())
     }
 
     fn verdict(&self, key: &str) -> Option<Verdict> {
@@ -132,6 +159,9 @@ impl Review {
     }
 
     pub fn apply(&mut self, cmd: Command, zone: &str) -> Result<(), String> {
+        if !self.rehearsal.pending.is_empty() && !matches!(cmd, Command::Simulate { .. }) {
+            return Err("awaiting result".into());
+        }
         match cmd {
             Command::Open { scope } => self.start(scope, zone, rand::random())?,
             Command::Decide { index, verdict } => {
@@ -156,6 +186,9 @@ impl Review {
             }
             Command::Edit { index, keep } => {
                 let key = self.items.get(index).ok_or("missing")?.key();
+                if self.rehearsal.unresolved.contains(&key) {
+                    return Err("uncertain".into());
+                }
                 self.log.edit_mark(&key, keep, self.revision)?;
             }
             Command::RestoreMark => self.log.restore_mark()?,
@@ -174,8 +207,72 @@ impl Review {
                 }
                 self.reconcile();
             }
+            Command::Prepare { indices } => {
+                if indices.is_empty() || indices.len() > 100 {
+                    return Err("batch".into());
+                }
+                let mut keys = Vec::new();
+                for index in indices {
+                    let item = self.items.get(index).ok_or("missing")?;
+                    let key = item.key();
+                    if !item.id.starts_with("fake:")
+                        || item.capability != Capability::Trash
+                        || !self.allowed(item)
+                        || self.verdict(&key) != Some(Verdict::Mark)
+                        || keys.contains(&key)
+                    {
+                        return Err("blocked".into());
+                    }
+                    keys.push(key);
+                }
+                self.rehearsal.operation = self.revision;
+                self.rehearsal.pending = keys;
+                self.rehearsal.confirmed = 0;
+                self.rehearsal.canceled = false;
+            }
+            Command::Simulate { operation, outcome } => {
+                if self.rehearsal.operation != operation || self.rehearsal.pending.is_empty() {
+                    return Err("stale".into());
+                }
+                let mut keys = std::mem::take(&mut self.rehearsal.pending);
+                if matches!(outcome, Outcome::Cancel) {
+                    self.rehearsal.canceled = true;
+                    return Ok(());
+                }
+                if matches!(outcome, Outcome::Interrupted)
+                    && let Some(key) = keys.pop()
+                {
+                    self.rehearsal.unresolved.insert(key);
+                }
+                for key in keys {
+                    if self.items.iter().any(|i| {
+                        i.key() == key && self.allowed(i) && i.capability == Capability::Trash
+                    }) {
+                        self.log.decisions.remove(&key);
+                        self.rehearsal.trash.insert(key);
+                        self.rehearsal.confirmed += 1;
+                    } else {
+                        self.rehearsal.unresolved.insert(key);
+                    }
+                }
+                self.log.edit = None;
+            }
+            Command::Recheck => {
+                // Synthetic originals are unchanged. A recheck only unlocks their draft.
+                self.rehearsal.unresolved.clear();
+            }
+            Command::ResetDemo => {
+                self.rehearsal.trash.clear();
+                self.rehearsal.confirmed = 0;
+            }
         }
         Ok(())
+    }
+
+    pub fn recover(&mut self) {
+        self.rehearsal
+            .unresolved
+            .extend(std::mem::take(&mut self.rehearsal.pending));
     }
 
     pub fn view(&self, zone: &str) -> Value {
@@ -195,7 +292,9 @@ impl Review {
                     "index": index, "name": item.name, "family": item.family,
                     "album": item.album, "albumKey": album_key(item), "month": month(item, zone),
                     "size": item.size.map(|n| n.to_string()), "protected": !self.allowed(item),
-                    "canMark": item.capability != Capability::ViewOnly && self.allowed(item),
+                "canMark": item.capability != Capability::ViewOnly && self.allowed(item),
+                "uncertain": self.rehearsal.unresolved.contains(&key),
+                "trashed": self.rehearsal.trash.contains(&key),
                     "verdict": decision.map(|d| d.verdict), "session": decision.map(|d| d.session)
                 })
             })
@@ -205,6 +304,9 @@ impl Review {
             "cursor": book.map_or(0, |b| b.cursor), "total": book.map_or(0, |b| b.queue.len()),
             "session": book.map(|b| b.id), "canUndo": book.is_some_and(|b| b.can_undo(&self.log.decisions)),
             "canRestore": self.log.can_restore(),
+            "operation": self.rehearsal.operation, "confirmed": self.rehearsal.confirmed,
+            "canceled": self.rehearsal.canceled, "unresolved": self.rehearsal.unresolved.len(),
+            "trash": self.rehearsal.trash.len(),
         })
     }
 }
@@ -220,6 +322,46 @@ mod tests {
             sort: "newest".into(),
             limit: 20,
         }
+    }
+
+    #[test]
+    fn cancel_partial_result_duplicate_and_process_loss_never_replay() {
+        let mut r = Review::samples(3);
+        r.start(photos("all"), "UTC", 1).unwrap();
+        for index in 0..3 {
+            r.revision += 1;
+            r.apply(
+                Command::Decide {
+                    index,
+                    verdict: Verdict::Mark,
+                },
+                "UTC",
+            )
+            .unwrap();
+        }
+        let prepare = || Command::Prepare {
+            indices: vec![0, 1, 2],
+        };
+        let result = |operation, outcome| Command::Simulate { operation, outcome };
+        r.apply(prepare(), "UTC").unwrap();
+        r.apply(result(3, Outcome::Cancel), "UTC").unwrap();
+        assert_eq!(r.log.decisions.len(), 3);
+        assert!(r.apply(result(3, Outcome::Approve), "UTC").is_err());
+        r.revision += 1;
+        r.apply(prepare(), "UTC").unwrap();
+        let mut restored: Review =
+            serde_json::from_str(&serde_json::to_string(&r).unwrap()).unwrap();
+        restored.recover();
+        assert_eq!(restored.view("UTC")["unresolved"], 3);
+        assert!(restored.apply(result(4, Outcome::Approve), "UTC").is_err());
+        r.apply(result(4, Outcome::Interrupted), "UTC").unwrap();
+        assert_eq!(r.view("UTC")["confirmed"], 2);
+        assert_eq!(r.view("UTC")["unresolved"], 1);
+        assert_eq!(r.log.decisions.len(), 1);
+        assert!(
+            r.apply(Command::Prepare { indices: vec![2] }, "UTC")
+                .is_err()
+        );
     }
 
     #[test]

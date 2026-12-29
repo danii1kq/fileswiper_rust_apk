@@ -7,6 +7,7 @@ export type FileRow = {
   index: number; family: Family; name: string; album: string; albumKey: string;
   month: string; size: string | null; canMark: boolean; protected: boolean;
   verdict: Verdict | null; session: number | null;
+  uncertain?: boolean; trashed?: boolean;
 };
 export type Scope = {
   group: string; families: Family[]; minimum: number; limit: number; sort: string;
@@ -14,10 +15,12 @@ export type Scope = {
 export type Snapshot = {
   rev: number; rows: FileRow[]; scope: Scope; cursor: number; total: number;
   session: number | null; current: number | null; canUndo: boolean; canRestore: boolean;
+  operation:number; confirmed:number; unresolved:number; canceled:boolean; trash:number;
 };
 export const defaults: Scope = {group:"all",families:kinds,minimum:0,limit:20,sort:"shuffle"};
 export const empty: Snapshot = {
   rev:0,rows:[],scope:defaults,cursor:0,total:0,session:null,current:null,canUndo:false,canRestore:false,
+  operation:0,confirmed:0,unresolved:0,canceled:false,trash:0,
 };
 
 export function size(value: string | null) {
