@@ -1,0 +1,27 @@
+{
+  "name": "FileSwiperProbe",
+  "id": "io.github.danii1kq.fileswiper.probe",
+  "version": "0.1.0",
+  "build": 1,
+  "capabilities": {},
+  "dependencies": {
+    "fileswiper-probe": {
+      "path": "native"
+    }
+  },
+  "android": {
+    "minSdk": 26,
+    "targetSdk": 36,
+    "permissions": [
+      "READ_MEDIA_IMAGES",
+      "READ_MEDIA_VISUAL_USER_SELECTED",
+      {
+        "name": "READ_EXTERNAL_STORAGE",
+        "maxSdkVersion": 32
+      }
+    ],
+    "libraries": [
+      "libs/probe-helper.aar"
+    ]
+  }
+}

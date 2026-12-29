@@ -1,0 +1,26 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  Debug-only helper library for the FileSwiper phase 0 probe.
+  It is merged into the probe APK only (id io.github.danii1kq.fileswiper.probe).
+  Every component is private to the app: nothing is exported.
+-->
+<manifest xmlns:android="http://schemas.android.com/apk/res/android"
+    package="io.github.danii1kq.fileswiper.probe.helper">
+
+    <queries>
+        <package android:name="io.github.danii1kq.fileswiper.fixtures" />
+    </queries>
+    <application>
+        <!-- Captures the app context and hands the AAR class to the Rust bridge. -->
+        <provider
+            android:name=".ProbeInitProvider"
+            android:authorities="${applicationId}.probe-init"
+            android:exported="false" />
+
+        <!-- Non-exported trampoline that starts MediaStore's PendingIntent. -->
+        <activity
+            android:name=".TrashRequestActivity"
+            android:exported="false"
+            android:excludeFromRecents="true" />
+    </application>
+</manifest>
