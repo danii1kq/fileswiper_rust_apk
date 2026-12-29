@@ -73,6 +73,7 @@ const source:Source={
         break;
       default: throw Error("unexpected");
     }
+    next.next=queue[next.cursor+1]?.index ?? null;
     view=next;
     return JSON.stringify(next);
   },

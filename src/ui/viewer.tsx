@@ -1,12 +1,12 @@
 import { Image, reduceMotion, resource, Scroll, signal, Text, Video, View, type ScrollRef } from "nsh";
 import { type FileRow, type Source, type ViewerPage, location, size } from "../session";
-import { Action, duration, Icon, motion, Note, Title } from "./controls";
+import { Action, duration, enterPage, Icon, motion, Note, Title } from "./controls";
 
 function Picture(p:{data:string; name:string}) {
   let scroll:ScrollRef|undefined;
   const zoomed=signal(false), bounds=signal({width:0,height:0});
   return <View class="flex-1 gap-2">
-    <View class="flex-1 bg-stage overflow-hidden" onLayout={e=>bounds.set(e.bounds.size)}>
+    <View class="flex-1 bg-stage overflow-hidden rounded-[24px]" onLayout={e=>bounds.set(e.bounds.size)}>
       <Scroll ref={node=>{scroll=node;}} maximumZoomScale={5} centerContent class="flex-1"
         onScroll={e=>zoomed.set(e.zoomScale>1.01)}>
         <Image src={p.data} accessibilityLabel={p.name} fadeDuration={duration(motion.fade)}
@@ -31,7 +31,7 @@ function Playback(p:{data:string; audio:boolean; manual:()=>Promise<boolean>; fa
     } catch { p.failed(); }
     finally { opening.set(false); }
   }
-  return <View class="flex-1 bg-stage justify-center">
+  return <View class="flex-1 bg-stage justify-center rounded-[24px] overflow-hidden">
     <If when={p.data}>
       <Video src={p.data} class="flex-1" controls={started()} paused={!started()} onError={p.failed} style={{objectFit:"contain"}}/>
     </If>
@@ -50,30 +50,33 @@ export function Viewer(p:{
   source:Source; rev:number; item:FileRow; back:()=>void; external:()=>void; folder:()=>void;
 }) {
   const page=signal(0), failed=signal(false);
+  const reveal=enterPage();
   const result=resource(()=>({rev:p.rev,index:p.item.index,page:page()}),async key=>{
     const raw=await p.source.inspect(key.rev,key.index,key.page);
     return raw ? JSON.parse(raw) as ViewerPage : null;
   });
   const content=()=>!result.loading() && !result.error() && !failed() ? result() : null;
-  return <View class="flex-1 gap-2 pb-2">
+  return <View class="flex-1 gap-3 pb-2" style={reveal.style}>
     <View class="flex-row items-center gap-2 pt-2">
       <Action compact icon="back" label="Назад" press={p.back}/>
       <View class="flex-1 gap-1">
         <Text class="text-base font-bold text-foreground" style={{numberOfLines:1,textOverflow:"ellipsis-middle"}}>{p.item.name}</Text>
         <Note single text={`${size(p.item.size)}  ·  ${location(p.item)}`}/>
       </View>
-      <Action compact icon="locate" label="Показать в папке" press={p.folder}/>
-      <Action compact icon="open" label="Открыть в другом приложении" hint="Передать доступ на чтение одного файла" press={p.external}/>
+      <Action compact tone="tint" icon="locate" label="Показать в папке" press={p.folder}/>
+      <Action compact tone="surface" icon="open" label="Открыть в другом приложении" hint="Передать доступ на чтение одного файла" press={p.external}/>
     </View>
     <If when={content()} else={
       <Scroll class="flex-1" contentStyle={{flexGrow:1}}>
         <View class="flex-1 justify-center gap-3">
           <If when={result.loading()} else={
-            <View class="gap-3">
+            <View class="gap-3 bg-card rounded-[24px] p-4">
+              <Icon name="sheet" large ink="primary"/>
               <Title text="Просмотр недоступен"/>
               <Note text="Проверьте доступ к файлу. Для некоторых форматов нужен другой просмотрщик."/>
               <If when={page()>0}><Action label="К первой странице" press={()=>page.set(0)}/></If>
-              <Action label="Открыть в другом приложении" press={p.external}/>
+              <Action tone="primary" label="Открыть в другом приложении" icon="open" press={p.external}/>
+              <Action label="Показать в папке" icon="locate" press={p.folder}/>
             </View>
           }><Note text="Открываем файл…"/></If>
         </View>
@@ -91,7 +94,7 @@ export function Viewer(p:{
           </View>
         </If>
         <If when={file().kind==="text"}>
-          <Scroll class="flex-1 bg-card">
+          <Scroll class="flex-1 bg-card rounded-[22px]">
             <Text class="text-base leading-6 text-foreground p-4">{file().data || "Пустой файл"}</Text>
           </Scroll>
           <If when={file().truncated}><Note text="Показаны первые 128 КБ текста."/></If>

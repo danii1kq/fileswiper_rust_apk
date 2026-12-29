@@ -1,4 +1,4 @@
-import { announce, batch, effect, lifecycle, List, resource, Scroll, signal, Text, token, View, windowSize } from "nsh";
+import { announce, batch, createMotion, effect, lifecycle, List, resource, Scroll, signal, Text, token, View, windowSize } from "nsh";
 import { BackHandler } from "nsh/mobile";
 import { empty, families, location, periodName, size, totalSize, type Family, type Snapshot, type Sort, type Source, type Verdict } from "./session";
 import { Action, Brand, duration, enterPage, Heading, Icon, motion, Note, Prints, Title, Tray } from "./ui/controls";
@@ -27,7 +27,7 @@ function Access(p:{request:()=>void; pick:()=>void; message:string}) {
         </View>
       </View>
       <View class="gap-2 px-1 py-1">
-        <Title large={!short()} text="Разберите файлы по месяцам"/>
+        <Title large={!short()} text={short()?"Разберите файлы по месяцам":"Разберите файлы\nпо месяцам"}/>
         <Text class="text-base leading-6 text-muted-foreground">Смахивайте карточки влево или вправо. В корзину файлы попадут только после подтверждения.</Text>
         <If when={p.message}><Text class="text-sm text-mark-foreground">{p.message}</Text></If>
       </View>
@@ -38,6 +38,35 @@ function Access(p:{request:()=>void; pick:()=>void; message:string}) {
       </View>
     </View>
   </Scroll>;
+}
+
+function ReviewHeader(p:{size:string;count:number;confirm:boolean}) {
+  const lift=createMotion();
+  effect(()=>{
+    const offset=p.confirm?12:-12;
+    void lift.play({keyframes:{translateX:[offset,0],opacity:[.5,1]},duration:215,easing:"easeOut"});
+  });
+  return <View class="bg-card rounded-[22px] p-4 gap-2 mb-3 mt-1" style={lift.style}>
+    <View class="flex-row items-center gap-3">
+      <View class="w-12 h-12 bg-mark rounded-[16px] items-center justify-center">
+        <Icon name="mark" ink="mark-foreground"/>
+      </View>
+      <View class="flex-1"><Title large text={p.size}/></View>
+    </View>
+    <Note text={p.confirm?
+      `Файлов: ${p.count}. Android может автоматически очистить корзину. Место освободится после её очистки.`:
+      `Выбрано: ${p.count}. Пока всё на месте.`}/>
+  </View>;
+}
+
+function Outcome(p:{title:string;warning?:boolean}) {
+  const reveal=enterPage();
+  return <View class="gap-4" style={reveal.style}>
+    <View class={`self-start p-4 rounded-[24px] ${p.warning?"bg-tint":"bg-keep"}`}>
+      <Icon name={p.warning?"locate":"keep"} ink={p.warning?"primary":"keep-foreground"} large/>
+    </View>
+    <Title large text={p.title}/>
+  </View>;
 }
 
 export function FileSwiper(p:{library:Source}) {
@@ -173,12 +202,14 @@ export function FileSwiper(p:{library:Source}) {
                   <Tray count={marks().length} busy={busy()} press={()=>go("review")}/>
                 </View>
                 <View class="h-1 bg-muted rounded-full overflow-hidden mb-3">
-                  <View class="h-1 bg-primary rounded-full" style={{width:`${100*state().cursor/Math.max(1,state().total)}%`}}/>
+                  <View class="h-1 bg-primary rounded-full" style={{transformOrigin:"left center",
+                    transform:[{scaleX:state().cursor/Math.max(1,state().total)}],
+                    transitionProperty:"transform",transitionDuration:duration(250),transitionTimingFunction:"ease-out"}}/>
                 </View>
                 <If when={current()} else={
                   <Scroll class="flex-1" contentStyle={{flexGrow:1}}>
                     <View class="flex-1 justify-center gap-3 py-4">
-                      <Title large text={state().count?"Всё просмотрено":"Файлы не найдены"}/>
+                      <Outcome title={state().count?"Всё просмотрено":"Файлы не найдены"} warning={!state().count}/>
                       <If when={marks().length>0}>
                         <Note text={`${tray()}  ·  ${totalSize(marks())}`}/>
                         <Action tone="primary" label="Проверить список" press={()=>go("review")}/>
@@ -190,7 +221,7 @@ export function FileSwiper(p:{library:Source}) {
                     </View>
                   </Scroll>
                 }>{item=><Deck item={item()} content={content()} loading={image.loading()} busy={busy()}
-                  canUndo={state().canUndo} full={marks().length>=100} inspect={()=>go("inspect")} folder={showFolder} decide={decide} undo={undo}/>}
+                  cursor={state().cursor} more={state().next!==null} canUndo={state().canUndo} full={marks().length>=100} inspect={()=>go("inspect")} folder={showFolder} decide={decide} undo={undo}/>}
                 </If>
               </If>
               <If when={page()==="options"}>
@@ -203,19 +234,16 @@ export function FileSwiper(p:{library:Source}) {
               }</If>
               <If when={page()==="review" || page()==="confirm"}>
                 <Heading text={page()==="review"?"К удалению":"В корзину?"} back={back} busy={busy()}/>
-                <View class="gap-2 py-3">
-                  <Title large text={totalSize(marks())}/>
-                  <Note text={page()==="review"?`Выбрано: ${marks().length}. Пока всё на месте.`:
-                    `Файлов: ${marks().length}. Android может автоматически очистить корзину. Место освободится после её очистки.`}/>
-                </View>
+                <ReviewHeader size={totalSize(marks())} count={marks().length} confirm={page()==="confirm"}/>
                 <List class="flex-1" each={marks()} keyExtractor={r=>String(r.index)}>
-                  {row=><View class="flex-row gap-2 py-3 items-center border-b border-border">
+                  {row=><View class="flex-row gap-2 p-3 mb-2 rounded-[18px] items-center bg-card">
+                    <Icon name={row().family} ink="primary"/>
                     <View class="flex-1 gap-1">
                       <Text class="text-base font-semibold text-foreground">{row().name}</Text>
                       <Note text={`${size(row().size)}  ·  ${location(row())}`}/>
                     </View>
                     <If when={page()==="review"}>
-                      <Action compact icon="undo" label={`Оставить ${row().name}`} disabled={busy()}
+                      <Action compact tone="keep" icon="undo" label={`Оставить ${row().name}`} disabled={busy()}
                         press={()=>void run({action:"keep",index:row().index},marks().length>1?"review":fromTray)}/>
                     </If>
                   </View>}
@@ -234,7 +262,7 @@ export function FileSwiper(p:{library:Source}) {
               </If>
               <If when={page()==="result"}>
                 <View class="flex-1 justify-center gap-4">
-                  <Title large text={`В корзине: ${state().confirmed ?? 0}`}/>
+                  <Outcome title={`В корзине: ${state().confirmed ?? 0}`} warning={!!state().failed}/>
                   <If when={state().failed}><Note text={`Без подтверждения: ${state().failed}. Проверьте доступ и обновите список.`}/></If>
                   <Note text="Восстановление и очистка доступны в системной корзине."/>
                   <Action label="Готово" tone="primary" press={()=>void run("load")}/>

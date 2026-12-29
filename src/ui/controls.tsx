@@ -74,7 +74,7 @@ export function Check() {
   </View>;
 }
 
-type Ink="keep-foreground"|"on-cover"|"primary"|"foreground"|"muted-foreground"|"primary-foreground"|"mark-foreground"|"danger-foreground";
+type Ink="cover"|"keep-foreground"|"on-cover"|"primary"|"foreground"|"muted-foreground"|"primary-foreground"|"mark-foreground"|"danger-foreground";
 export function Icon(p:{name:Glyph; ink?:Ink; large?:boolean; small?:boolean}) {
   return <Image src={icons[p.name]} accessibilityElementsHidden fadeDuration={0}
     class={p.large?"w-14 h-14":p.small?"w-5 h-5":"w-6 h-6"} style={{tintColor:token(p.ink ?? "foreground")}}/>;
