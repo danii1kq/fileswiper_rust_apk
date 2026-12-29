@@ -17,13 +17,13 @@
         "background": "#FAF9F5", "card": "#FFFFFF", "foreground": "#181922",
         "muted-foreground": "#5D606D", "primary": "#304BE8", "primary-foreground": "#FFFFFF",
         "mark": "#FFE3DB", "mark-foreground": "#A32716", "danger": "#B83020",
-        "border": "#DADAD6", "muted": "#ECECE8", "stage": "#E9E9E5"
+        "border": "#DADAD6", "muted": "#ECECE8", "stage": "#E9E9E5", "danger-foreground": "#FFFFFF"
       },
       "dark": {
         "background": "#131419", "card": "#25262E", "foreground": "#FAF9F5",
         "muted-foreground": "#B6B7C4", "primary": "#A7B4FF", "primary-foreground": "#101946",
         "mark": "#49241F", "mark-foreground": "#FFAEA0", "danger": "#B83020",
-        "border": "#383940", "muted": "#2A2B33", "stage": "#1F2026"
+        "border": "#383940", "muted": "#2A2B33", "stage": "#1F2026", "danger-foreground": "#FFFFFF"
       }
     }
   },

@@ -1,57 +1,45 @@
-export const families = {photo:"Фото", video:"Видео", audio:"Аудио", document:"Документы"};
+export const families = {all:"Все файлы", photo:"Фото", video:"Видео", audio:"Аудио", document:"Документы"};
+export const orders = {largest:"Сначала крупные", newest:"Сначала новые", oldest:"Сначала старые", name:"По имени"};
 export type Family = keyof typeof families;
-export const kinds = Object.keys(families) as Family[];
-export type Mode = "practice" | "demo" | "selected";
+export type Sort = keyof typeof orders;
 export type Verdict = "mark" | "keep" | "skip";
 export type FileRow = {
-  index: number; family: Family; name: string; album: string; albumKey: string;
-  month: string; size: string | null; canMark: boolean; protected: boolean;
-  verdict: Verdict | null; session: number | null;
-  uncertain?: boolean; trashed?: boolean;
-};
-export type Scope = {
-  group: string; families: Family[]; minimum: number; limit: number; sort: string;
+  index:number; family:Exclude<Family,"all">; name:string; album:string;
+  month:string; size:string|null; canMark:boolean;
 };
 export type Snapshot = {
-  rev: number; rows: FileRow[]; scope: Scope; cursor: number; total: number;
-  session: number | null; current: number | null; canUndo: boolean; canRestore: boolean;
-  operation:number; confirmed:number; unresolved:number; canceled:boolean; trash:number;
+  rev:number; device:boolean; count:number; family:Family; sort:Sort;
+  cursor:number; total:number; current:FileRow|null; next:number|null;
+  canUndo:boolean; marks:FileRow[]; interrupted?:boolean; confirmed?:number; failed?:number;
 };
-export const defaults: Scope = {group:"all",families:kinds,minimum:0,limit:20,sort:"shuffle"};
-export const empty: Snapshot = {
-  rev:0,rows:[],scope:defaults,cursor:0,total:0,session:null,current:null,canUndo:false,canRestore:false,
-  operation:0,confirmed:0,unresolved:0,canceled:false,trash:0,
+export type Source = {
+  run(revision:number, request:string):Promise<string>;
+  preview(revision:number, index:number):Promise<string|null|undefined>;
+};
+export const empty:Snapshot = {
+  rev:0, device:false, count:0, family:"all", sort:"largest", cursor:0, total:0,
+  current:null, next:null, canUndo:false, marks:[],
 };
 
-export function size(value: string | null) {
-  if (value === null) return "Размер неизвестен";
-  const n = Number(value);
-  if (n < 1000) return `${n} Б`;
-  if (n < 1000000) return `${Math.round(n/1000)} КБ`;
-  return `${(n/1000000).toFixed(1).replace(".",",")} МБ`;
+export function size(value:string|number|null) {
+  if (value===null) return "Размер неизвестен";
+  let n=Number(value), unit=0;
+  while (n>=1000 && unit<4) { n/=1000; unit++; }
+  return `${Number(n.toFixed(n<100 ? 1 : 0)).toString().replace(".",",")} ${["Б","КБ","МБ","ГБ","ТБ"][unit]}`;
 }
 
-const months = ["Январь","Февраль","Март","Апрель","Май","Июнь","Июль","Август","Сентябрь","Октябрь","Ноябрь","Декабрь"];
-export function title(key: string, rows: FileRow[]) {
-  if (key === "all") return "Все файлы";
-  if (key === "kept") return "Оставленные";
-  if (key === "skipped") return "Отложенные";
-  if (key === "unknown") return "Дата неизвестна";
-  if (key.startsWith("album:")) return rows.find(r=>r.albumKey===key)?.album ?? "Альбом";
-  if (kinds.includes(key as Family)) return families[key as Family];
-  return `${months[Number(key.slice(5))-1]} ${key.slice(0,4)}`;
+export function totalSize(rows:FileRow[]) {
+  return size(rows.reduce((n,row)=>n+Number(row.size),0));
 }
 
-export function eligible(row: FileRow, scope: Scope) {
-  if (row.protected || !scope.families.includes(row.family) || Number(row.size)<scope.minimum) return false;
-  if (scope.group === "kept") return row.verdict === "keep";
-  if (scope.group === "skipped") return row.verdict === "skip";
-  return (row.verdict === null || row.verdict === "skip")
-    && ["all",row.family,row.month,row.albumKey].includes(scope.group);
+const months=["янв","фев","мар","апр","май","июн","июл","авг","сен","окт","ноя","дек"];
+export function location(row:FileRow) {
+  const month=months[Number(row.month.slice(5))-1];
+  return [row.album,month ? `${month} ${row.month.slice(0,4)}` : ""].filter(Boolean).join("  ·  ") || families[row.family];
 }
 
-export function swipe(dx: number, dy: number, width: number) {
-  const threshold = Math.max(84,Math.min(144, width * .3));
-  if (Math.abs(dx) < threshold || Math.abs(dx) <= 1.4 * Math.abs(dy)) return null;
-  return dx < 0 ? "mark" : "keep";
+export function swipe(dx:number, dy:number, width:number) {
+  const threshold=Math.max(84,Math.min(144,width*.3));
+  if (Math.abs(dx)<threshold || Math.abs(dx)<=1.4*Math.abs(dy)) return null;
+  return dx<0 ? "mark" : "keep";
 }
