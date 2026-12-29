@@ -44,6 +44,14 @@ const OPEN_FD_SIG: &str = "(Landroid/net/Uri;Ljava/lang/String;)Landroid/os/Parc
 const TAKE_PERSIST_SIG: &str = "(Landroid/net/Uri;I)V";
 const RELEASE_PERSIST_SIG: &str = "(Landroid/net/Uri;I)V";
 
+// Erase the Rust 2024 captures of the local JNI environment before awaiting.
+type Started = std::pin::Pin<
+    Box<
+        dyn std::future::Future<Output = Result<activity::ActivityResult, activity::ActivityError>>
+            + Send,
+    >,
+>;
+
 /// Picks one or more files of `family` with the system document picker.
 ///
 /// The picker is the explicit user action. When the system offers a
@@ -51,13 +59,6 @@ const RELEASE_PERSIST_SIG: &str = "(Landroid/net/Uri;I)V";
 /// be revalidated later; `disconnect` releases it.
 pub async fn pick(family: String) -> Result<Vec<Item>, String> {
     let family = normalize_family(&family)?;
-    type Started = std::pin::Pin<
-        Box<
-            dyn std::future::Future<
-                    Output = Result<activity::ActivityResult, activity::ActivityError>,
-                > + Send,
-        >,
-    >;
     let started = nsh::with_env(|env| -> nsh::jni::errors::Result<Option<Started>> {
         match build_pick_intent(env, &family) {
             Ok(intent) => {
@@ -196,57 +197,63 @@ pub fn preview(item: &Item) -> Option<String> {
 
 /// The user chooses the external viewer. Only this file receives a read grant.
 pub async fn open_in_viewer(item: Item) -> Result<(), String> {
-    let started =
-        nsh_core::prelude::blocking(move || {
-            let current = refresh(std::slice::from_ref(&item));
-            if current.first() != Some(&item) {
+    let started = nsh_core::prelude::blocking(move || {
+        let current = refresh(std::slice::from_ref(&item));
+        if current.first() != Some(&item) {
+            return None;
+        }
+        with_env_quiet(|env| {
+            let context = context_obj(android_context()?);
+            let resolver = resolver_for(env, &context)?;
+            let (uri, _) = parse_content_uri(env, &item.id)?;
+            let mime = mime_type(env, &resolver, &uri)?;
+            if !["audio/", "video/", "image/"]
+                .iter()
+                .any(|p| mime.starts_with(p))
+                && !matches!(mime.as_str(), "application/pdf" | "text/plain")
+            {
                 return None;
             }
-            with_env_quiet(|env| {
-                let context = context_obj(android_context()?);
-                let resolver = resolver_for(env, &context)?;
-                let (uri, _) = parse_content_uri(env, &item.id)?;
-                let mime = mime_type(env, &resolver, &uri)?;
-                if !["audio/", "video/", "image/"]
-                    .iter()
-                    .any(|p| mime.starts_with(p))
-                    && !matches!(mime.as_str(), "application/pdf" | "text/plain")
-                {
-                    return None;
-                }
-                let action = env.new_string("android.intent.action.VIEW").ok()?;
-                let intent = env
-                    .new_object(
-                        "android/content/Intent",
-                        "(Ljava/lang/String;)V",
-                        &[JValue::Object(&action)],
-                    )
-                    .ok()?;
-                let kind = env.new_string(mime).ok()?;
-                env.call_method(
-                    &intent,
-                    "setDataAndType",
-                    "(Landroid/net/Uri;Ljava/lang/String;)Landroid/content/Intent;",
-                    &[JValue::Object(&uri), JValue::Object(&kind)],
+            let action = env.new_string("android.intent.action.VIEW").ok()?;
+            let intent = env
+                .new_object(
+                    "android/content/Intent",
+                    "(Ljava/lang/String;)V",
+                    &[JValue::Object(&action)],
                 )
                 .ok()?;
-                env.call_method(
-                    &intent,
-                    "addFlags",
-                    "(I)Landroid/content/Intent;",
-                    &[JValue::Int(FLAG_GRANT_READ_URI_PERMISSION)],
+            let kind = env.new_string(mime).ok()?;
+            env.call_method(
+                &intent,
+                "setDataAndType",
+                "(Landroid/net/Uri;Ljava/lang/String;)Landroid/content/Intent;",
+                &[JValue::Object(&uri), JValue::Object(&kind)],
+            )
+            .ok()?;
+            env.call_method(
+                &intent,
+                "addFlags",
+                "(I)Landroid/content/Intent;",
+                &[JValue::Int(FLAG_GRANT_READ_URI_PERMISSION)],
+            )
+            .ok()?;
+            let chooser = env
+                .call_static_method(
+                    "android/content/Intent",
+                    "createChooser",
+                    "(Landroid/content/Intent;Ljava/lang/CharSequence;)Landroid/content/Intent;",
+                    &[JValue::Object(&intent), JValue::Object(&JObject::null())],
                 )
+                .ok()?
+                .l()
                 .ok()?;
-                let chooser = env.call_static_method("android/content/Intent","createChooser",
-                "(Landroid/content/Intent;Ljava/lang/CharSequence;)Landroid/content/Intent;",
-                &[JValue::Object(&intent),JValue::Object(&JObject::null())]).ok()?.l().ok()?;
-                Some(activity::start_for_result(env, &chooser))
-            })
-            .flatten()
+            Some(Box::pin(activity::start_for_result(env, &chooser)) as Started)
         })
-        .await
-        .map_err(|_| "worker")?
-        .ok_or("unavailable")?;
+        .flatten()
+    })
+    .await
+    .map_err(|_| "worker")?
+    .ok_or("unavailable")?;
     started.await.map(|_| ()).map_err(|_| "viewer".into())
 }
 
