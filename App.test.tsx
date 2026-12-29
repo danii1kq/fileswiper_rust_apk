@@ -93,6 +93,40 @@ test("защита от короткого жеста и отмена",async()=>
   await app.waitFor("Второй.mp4");
 });
 
+test("подсказки при перетаскивании и отмена работают с анимацией",async()=>{
+  const app=await deck({...phone,reducedMotion:false});
+  await app.waitFor("Первый.jpg");
+  await app.dragAndHold("id:card",{x:-166,y:0});
+  await app.waitFor("К удалению");
+  expect(app.texts()).toContain("Первый.jpg");
+  expect(app.texts()).toContain("0");
+  await app.drop();
+  await app.waitFor("Второй.mp4");
+  expect(app.texts()).toContain("1");
+  await app.press("label:Отменить шаг");
+  await app.waitFor("Первый.jpg");
+  expect(app.texts()).toContain("0");
+  await app.dragAndHold("id:card",{x:166,y:0});
+  expect(app.count("text:Оставить")).toBe(2);
+  await app.drop();
+  await app.waitFor("Второй.mp4");
+  expect(app.texts()).toContain("0");
+});
+
+test("кнопка папки доступна при крупном шрифте и на узком экране",async()=>{
+  const app=await deck({width:320,height:640,fontScale:1.3,reducedMotion:true});
+  await app.waitFor("Первый.jpg");
+  for (const page of ["deck","viewer"]) {
+    if (page==="viewer") {
+      await app.press("label:Просмотреть файл");
+      await app.waitFor("Увеличить");
+    }
+    const bounds=app.layout("label:Показать в папке");
+    expect(bounds?.clipped).toBe(false);
+    expect((bounds?.width ?? 0)>=48 && (bounds?.height ?? 0)>=48).toBe(true);
+  }
+});
+
 test("отмена подтверждения и снятие отметки сохраняют оригинал",async()=>{
   const app=await deck();
   await app.waitFor("Убрать");
