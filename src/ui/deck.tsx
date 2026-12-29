@@ -107,9 +107,9 @@ export function Deck(p: {
       </Button>
       <If when={!p.item.canMark}><Note text="Только просмотр. Изменения доступны в приложении источника."/></If>
       <View class="flex-row gap-2">
-        <Action grow label="Отметить" tone="mark" disabled={p.busy || !p.item.canMark} press={()=>void commit("mark")}/>
-        <Action grow label="Назад на шаг" disabled={p.busy || !p.canUndo} press={p.undo}/>
-        <Action grow label="Оставить" tone="keep" disabled={p.busy} press={()=>void commit("keep")}/>
+        <Action grow icon="mark" label="Отметить" tone="mark" disabled={p.busy || !p.item.canMark} press={()=>void commit("mark")}/>
+        <Action grow icon="undo" label="Назад на шаг" disabled={p.busy || !p.canUndo} press={p.undo}/>
+        <Action grow icon="keep" label="Оставить" tone="keep" disabled={p.busy} press={()=>void commit("keep")}/>
       </View>
       <Action label="Пропустить" tone="plain" disabled={p.busy} press={()=>void commit("skip")}/>
     </View>

@@ -1,5 +1,14 @@
-import { reduceMotion, Text, View } from "nsh";
+import { Image, reduceMotion, Text, token, View } from "nsh";
 import { Button } from "nsh/base";
+import keep from "./keep.svg";
+import mark from "./mark.svg";
+import undo from "./undo.svg";
+
+const icons = {keep,mark,undo};
+function Icon(p:{name:keyof typeof icons}) {
+  return <Image src={icons[p.name]} class="w-5 h-5" accessibilityElementsHidden fadeDuration={0}
+    style={{tintColor:token(p.name==="undo"?"foreground":p.name==="mark"?"mark-foreground":"keep-foreground")}}/>;
+}
 
 export const motion = { press: 120, fade: 160, exit: 180, undo: 200 };
 export const duration = (ms: number) => reduceMotion() ? 0 : ms;
@@ -16,13 +25,14 @@ const ink = {
 
 export function Action(p: {
   label: string; press: () => void; tone?: Tone; disabled?: boolean;
-  id?: string; hint?: string; grow?: boolean; selected?: boolean;
+  id?: string; hint?: string; grow?: boolean; selected?: boolean; icon?:keyof typeof icons;
 }) {
   return (
     <Button testID={p.id} accessibilityLabel={p.label} accessibilityHint={p.hint}
       selected={p.selected} disabled={p.disabled} onPress={p.press}
       class={`min-h-12 items-center justify-center rounded-2xl px-2 py-2 active:opacity-70 disabled:opacity-50 focus-visible:border-2 focus-visible:border-primary ${p.grow ? "flex-1" : ""} ${backgrounds[p.tone ?? "quiet"]}`}
       style={{transitionProperty:"background-color",transitionDuration:duration(motion.press)}}>
+      <If when={p.icon}>{icon=><Icon name={icon()}/>}</If>
       <Text class={`text-center text-base font-semibold ${ink[p.tone ?? "quiet"]}`}>{p.label}</Text>
     </Button>
   );
