@@ -2,7 +2,25 @@
   "name": "FileSwiper",
   "id": "io.github.danii1kq.fileswiper",
   "version": "1.0.0",
-  "build": 1,
+  "build": 2,
+  "theme": {
+    "cssVars": {
+      "light": {
+        "background": "#F7F8FA", "card": "#FFFFFF", "foreground": "#161B22",
+        "muted-foreground": "#505B69", "primary": "#274DCE", "primary-foreground": "#FFFFFF",
+        "mark": "#FFE9E3", "mark-foreground": "#9B321C",
+        "keep": "#DDF6EB", "keep-foreground": "#086148",
+        "border": "#D8DFEA", "muted": "#E8EDF6"
+      },
+      "dark": {
+        "background": "#111418", "card": "#1C2026", "foreground": "#F2F4F7",
+        "muted-foreground": "#B8C2CF", "primary": "#B4C5FF", "primary-foreground": "#11235A",
+        "mark": "#46251D", "mark-foreground": "#FFB5A3",
+        "keep": "#12392D", "keep-foreground": "#8CE3BC",
+        "border": "#384352", "muted": "#293342"
+      }
+    }
+  },
   "capabilities": {},
   "dependencies": {
     "fileswiper-native": {
