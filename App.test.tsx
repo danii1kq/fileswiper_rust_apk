@@ -53,3 +53,27 @@ test("демо: продолжение не теряет позицию", async 
   await app.press("Назад на шаг");
   await app.waitFor("Все файлы · 1 из 20");
 });
+
+test("месяцы, поиск, общие решения и защита альбома", async () => {
+  const app = await open("./App.tsx",{width:390,height:900,reducedMotion:true});
+  await app.press("Демо на 20 файлах");
+  await app.waitFor("По месяцам");
+  await app.press("По месяцам");
+  await app.waitFor("Апрель 2026");
+  await app.press("Апрель 2026");
+  await app.press("Показать: 1");
+  await app.waitFor("Закат на озере.jpg");
+  await app.press("Оставить");
+  await app.waitFor("Просмотр завершён");
+  await app.press("Готово");
+  await app.press("Альбомы");
+  await app.type("label:Поиск","Отпуск");
+  await app.waitFor("Отпуск 2025");
+  expect(app.texts()).not.toContain("Семья");
+  await app.press("Назад");
+  await app.press("Настройки");
+  await app.press("Защита альбомов");
+  await app.type("label:Поиск","Семья");
+  await app.press("Семья");
+  await app.waitFor("Снять защиту");
+});

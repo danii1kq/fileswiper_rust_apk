@@ -4,8 +4,9 @@ import { Library } from "fileswiper-native";
 import { defaults, empty, eligible, families, size, title, type Mode, type Scope, type Snapshot, type Verdict } from "./src/session";
 import { Action, Note, Progress, Row, Title } from "./src/ui/controls";
 import { Deck, Preview } from "./src/ui/deck";
+import { Filters, Groups, type GroupBy } from "./src/ui/groups";
 
-type Page = "home" | "deck" | "inspect" | "review" | "receipt" | "settings" | "sources";
+type Page = "home" | "deck" | "inspect" | "review" | "receipt" | "settings" | "sources" | "groups" | "filters" | "protect" | "switch";
 
 function App() {
   const libraries = {selected:new Library("selected"), demo:new Library("demo"), practice:new Library("practice")};
@@ -13,6 +14,19 @@ function App() {
   const state = signal<Snapshot>(empty), busy = signal(false), error = signal("");
   const all = signal(false), zoom = signal(false), preview = signal("");
   const filter = signal<Scope>(defaults);
+  const by = signal<GroupBy>("month"), query = signal("");
+  const draft = signal<Scope>(defaults);
+  let returnTo:Page = "home";
+  function groups(key:GroupBy) {
+    by.set(key);
+    query.set("");
+    page.set("groups");
+  }
+  function filters(group:string) {
+    returnTo = page();
+    draft.set({...filter(),group,sort:group==="all"?filter().sort:"newest"});
+    page.set("filters");
+  }
   const current = () => state().current === null ? null : state().rows[state().current!];
   const marks = () => state().rows.filter(r=>r.verdict==="mark" && (all() || r.session===state().session));
   const count = (v:Verdict, session=false) => state().rows.filter(r=>r.verdict===v && (!session || r.session===state().session)).length;
@@ -51,7 +65,15 @@ function App() {
     },target);
   }
   function start(scope:Scope) {
-    void run({action:"open",scope},()=>page.set("deck"));
+    if (current() && page()!=="switch") {
+      draft.set(scope);
+      page.set("switch");
+      return;
+    }
+    void run({action:"open",scope},()=>{
+      filter.set({...scope,group:"all"});
+      page.set("deck");
+    });
   }
   function review() {
     beforeReview = page();
@@ -69,6 +91,9 @@ function App() {
       case "home": if (mode()==="selected") return false; load("selected"); break;
       case "inspect": page.set("deck"); break;
       case "review": page.set(beforeReview); break;
+      case "protect": page.set("settings"); break;
+      case "filters": page.set(returnTo); break;
+      case "switch": page.set("home"); break;
       default: home();
     }
     return true;
@@ -131,10 +156,32 @@ function App() {
               <Action label={`Перемешать: ${Math.min(remaining(),filter().limit)}`} disabled={!remaining() || busy()}
                 tone={current()?"quiet":"primary"} press={()=>start({...filter(),sort:"shuffle"})}/>
               <If when={count("mark")}><Action label={`Проверить отметки: ${count("mark")}`} press={review}/></If>
+              <Action label="По месяцам" press={()=>groups("month")}/>
+              <View class="flex-row gap-2">
+                <Action grow label="Альбомы" press={()=>groups("albumKey")}/>
+                <Action grow label="Типы файлов" press={()=>groups("family")}/>
+              </View>
+              <Row label="Фильтры и порядок" detail={filter().families.map(f=>families[f]).join(" · ")} press={()=>filters("all")}/>
               <Row label="История" detail={`Оставлено: ${count("keep")} · Отложено: ${count("skip")}`} press={()=>page.set("settings")}/>
               <Action label={mode()==="demo"?"Выйти из демо":"Выбрать ещё"} tone="plain" press={()=>mode()==="demo"?load("selected"):page.set("sources")}/>
             </If>
           </Scroll>
+        </If>
+        <If when={page()==="groups"}>
+          <Groups rows={state().rows} by={by()} query={query()} search={s=>query.set(s)} select={filters}/>
+        </If>
+        <If when={page()==="protect"}>
+          <Groups rows={state().rows} by="albumKey" query={query()} search={s=>query.set(s)} select={filters}
+            protect={album=>void run({action:"protect",album})}/>
+        </If>
+        <If when={page()==="filters"}>
+          <Filters rows={state().rows} scope={draft()} start={start}/>
+        </If>
+        <If when={page()==="switch"}>
+          <Title text="Сменить подборку?"/>
+          <Note text="У каждой подборки сохраняется своё место. Отметки общие."/>
+          <Action label="Продолжить текущую" tone="primary" press={()=>page.set("deck")}/>
+          <Action label="Сохранить и перейти" press={()=>start(draft())}/>
         </If>
         <If when={page()==="deck"}>
           <Progress done={state().cursor} total={state().total}/>
@@ -189,6 +236,10 @@ function App() {
           <Scroll class="flex-1" contentClass="gap-3">
             <Title text="Настройки"/>
             <Note text="История хранится на устройстве. Сброс истории не снимает отметки. Ни одно действие не удаляет файлы."/>
+            <Note text={`Всего: ${state().rows.length} · Оставлено: ${count("keep")} · Отложено: ${count("skip")} · Отмечено: ${count("mark")}`}/>
+            <If when={count("keep")}><Action label="Просмотреть оставленные" press={()=>filters("kept")}/></If>
+            <If when={count("skip")}><Action label="Просмотреть отложенные" press={()=>filters("skipped")}/></If>
+            <If when={state().rows.length}><Action label="Защита альбомов" press={()=>{query.set("");page.set("protect");}}/></If>
             <Action label="Очистить историю" press={()=>void run({action:"clearHistory"})}/>
             <Action label="Снять все отметки" disabled={!count("mark")} press={()=>void run({action:"discardMarks"})}/>
           </Scroll>
