@@ -1,25 +1,31 @@
-# FileSwiper Preview
+# FileSwiper
 
-Android phone first, Russian UI. One primary action per page, safe insets,
-20 dp gutters, 8 dp row gaps. Use the system font, 28 dp page titles,
-20 dp filenames, 16 dp actions, 14 dp supporting text. Buttons have a 48 dp
-minimum target and a visible focus state. Keep the preview uncropped and
-its metadata outside the image. Use the light/dark roles in `nsh.json`.
+Android, one hand, Russian. Launch on the current file. With no grant, the
+only setup is choosing between the device and individual files. The folded
+blue folder and sunset print belong to the access screen. Elsewhere the
+user's files are the artwork.
 
-## Motion and interaction
+Graphite ink on warm paper, cobalt for primary actions, coral for the leftward
+decision. Night mode uses charcoal and lighter inks. One uncropped preview,
+a thin position line, metadata outside the image. Bottom controls mirror
+swipe directions with Undo in the middle. The tray opens an editable list
+with separate confirmation. System type, 34/22/16/14 dp, normal and bold.
+16 dp outer gutter, 8 dp gaps, 24 dp stage corners, fully rounded buttons.
+Touch targets at least 48 dp. Landscape places decisions beside the file.
+Safe area on all edges. Label icon buttons and show keyboard focus.
 
-| Change | Normal | Reduced motion |
+## Motion inventory
+
+| Interaction | Motion | Reduced motion |
 | --- | --- | --- |
-| Press, focus, choose a filter | 120 ms surface change, focus outline | Instant |
-| Enter a card | 160 ms preview fade | Instant |
-| Drag | Horizontal travel after 12 dp, up to 4 degrees, named action | Translation and label |
-| Cancel, reverse, interrupt | Return to centre in 180 ms | Instant |
-| Decide | 180 ms exit, lock input until save succeeds | Swap after save |
-| Undo | Return from the same side in 200 ms | Swap, announce result |
-| Details and navigation | Preserve the current file, Back returns one level | Same |
-| Review, receipt, errors | Update counts in place, preserve the draft on cancel | Same |
+| Press, focus, sort | 100 ms opacity, visible focus | Instant |
+| Access and empty screens | Static illustration, scan status | Same |
+| Preview arrives | 140 ms image fade | Instant |
+| Drag | Track one finger, ±4° tilt, direction label | Translation and label |
+| Cancel | 180 ms return to centre | Instant |
+| Decision | 180 ms exit, lock until saved, Undo restores previous file | Swap |
+| Tray, options, details | Direct navigation, Back preserves position | Same |
+| Confirm | Freeze list while applying, announce verified result | Same |
 
-Provide button equivalents for every gesture. A preview-only source never
-offers removal. Hide content on loss of foreground and forget the preview.
-Keep the three-card exercise separate from both the sample library and
-the user's decisions. No sounds, automatic playback or background cleanup.
+No sound or autoplay. Swiping only changes a local decision. Failed
+operations never retry on their own. Hide file content in background.
