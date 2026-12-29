@@ -101,3 +101,36 @@ test("параметры открываются только по нажатию
   await app.press("Сначала новые");
   await app.waitFor("Второй.mp4");
 });
+
+test("в альбомной ориентации карточка и кнопки помещаются вместе",async()=>{
+  const app=await open(entry,{width:740,height:360,reducedMotion:true});
+  await app.waitFor("Первый.jpg");
+  const stage=app.layout("id:card");
+  const keep=app.layout("label:Оставить");
+  expect(stage?.clipped).toBe(false);
+  expect((stage?.height ?? 0)>160).toBe(true);
+  expect(keep?.clipped).toBe(false);
+  await app.press("Оставить");
+  await app.waitFor("Второй.mp4");
+});
+
+test("экран доступа помещается на небольшом телефоне",async()=>{
+  const app=await open("./App.tsx",{width:360,height:640,colorScheme:"dark",reducedMotion:true});
+  await app.waitFor("Дать доступ ко всем файлам");
+  expect(app.layout("label:Дать доступ ко всем файлам")?.clipped).toBe(false);
+  expect(app.layout("label:Выбрать вручную")?.clipped).toBe(false);
+});
+
+test("ручной пропуск не добавляет файл в корзину",async()=>{
+  const app=await open(entry,phone);
+  await app.waitFor("Первый.jpg");
+  await app.press("Оставить");
+  await app.waitFor("Второй.mp4");
+  await app.press("Оставить");
+  await app.waitFor("Пропуск");
+  await app.drag("id:card",{x:-160,y:0});
+  await app.waitFor("Всё просмотрено");
+  expect(app.texts()).not.toContain("Проверить список");
+  await app.press("Отменить шаг");
+  await app.waitFor("Третий.pdf");
+});
