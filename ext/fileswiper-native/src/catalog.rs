@@ -422,12 +422,12 @@ mod tests {
     fn shuffle_is_deterministic_and_without_repetitions() {
         let mut first = tiny();
         let mut second = tiny();
-        order(&mut first, "shuffle", 42, first.len());
-        order(&mut second, "shuffle", 42, second.len());
+        order(&mut first, "shuffle", 42, usize::MAX);
+        order(&mut second, "shuffle", 42, usize::MAX);
         assert_eq!(ids(&first), ids(&second));
 
         let mut all = tiny();
-        order(&mut all, "shuffle", 7, all.len());
+        order(&mut all, "shuffle", 7, usize::MAX);
         let mut unique = ids(&all);
         unique.sort();
         unique.dedup();
@@ -487,14 +487,14 @@ mod tests {
         };
 
         let mut newest = make();
-        order(&mut newest, "newest", 0, newest.len());
+        order(&mut newest, "newest", 0, usize::MAX);
         assert_eq!(&ids(&newest)[..3], &["new", "mid", "old"]);
         let tail = &ids(&newest)[3..];
         assert!(tail.contains(&"missing".to_string()));
         assert!(tail.contains(&"zero".to_string()));
 
         let mut oldest = make();
-        order(&mut oldest, "oldest", 0, oldest.len());
+        order(&mut oldest, "oldest", 0, usize::MAX);
         assert_eq!(&ids(&oldest)[..3], &["old", "mid", "new"]);
         let tail = &ids(&oldest)[3..];
         assert!(tail.contains(&"missing".to_string()));
@@ -529,14 +529,14 @@ mod tests {
         };
 
         let mut largest = make();
-        order(&mut largest, "largest", 0, largest.len());
+        order(&mut largest, "largest", 0, usize::MAX);
         assert_eq!(
             ids(&largest),
             &["big", "medium", "small", "empty", "unknown"]
         );
 
         let mut smallest = make();
-        order(&mut smallest, "smallest", 0, smallest.len());
+        order(&mut smallest, "smallest", 0, usize::MAX);
         assert_eq!(
             ids(&smallest),
             &["empty", "small", "medium", "big", "unknown"]
@@ -559,7 +559,7 @@ mod tests {
             ("d", "doc100.pdf"),
             ("e", "doc20.pdf"),
         ]);
-        order(&mut numbered, "name", 0, numbered.len());
+        order(&mut numbered, "name", 0, usize::MAX);
         assert_eq!(
             names(&numbered),
             &["clip1", "clip2", "clip10", "doc20.pdf", "doc100.pdf"]
@@ -567,7 +567,7 @@ mod tests {
 
         // Case-insensitive primary ordering: apple before Banana.
         let mut cased = make(&[("a", "Banana"), ("b", "apple"), ("c", "cherry")]);
-        order(&mut cased, "name", 0, cased.len());
+        order(&mut cased, "name", 0, usize::MAX);
         assert_eq!(names(&cased), &["apple", "Banana", "cherry"]);
 
         // Russian alphabet order with Ё after Е and before Ж.
@@ -579,7 +579,7 @@ mod tests {
             ("e", "Берег"),
             ("f", "Жук"),
         ]);
-        order(&mut russian, "name", 0, russian.len());
+        order(&mut russian, "name", 0, usize::MAX);
         assert_eq!(
             names(&russian),
             &["апельсин", "Берег", "Ель", "Ёлка", "Жук", "Яблоко"]
@@ -602,8 +602,8 @@ mod tests {
         };
         let mut ascending = make();
         let mut descending = make();
-        order(&mut ascending, "name", 0, ascending.len());
-        order(&mut descending, "reverseName", 0, descending.len());
+        order(&mut ascending, "name", 0, usize::MAX);
+        order(&mut descending, "reverseName", 0, usize::MAX);
         let mut expected = ids(&ascending);
         expected.reverse();
         assert_eq!(ids(&descending), expected);
@@ -630,8 +630,8 @@ mod tests {
                 .rev()
                 .map(|(id, name)| sample(id, name, Some(10), date))
                 .collect();
-            order(&mut forward, mode, 0, forward.len());
-            order(&mut reversed, mode, 0, reversed.len());
+            order(&mut forward, mode, 0, usize::MAX);
+            order(&mut reversed, mode, 0, usize::MAX);
             assert_eq!(ids(&forward), ids(&reversed), "mode {mode}");
             assert_eq!(keys(&forward), keys(&reversed), "mode {mode}");
             assert!(
@@ -649,7 +649,7 @@ mod tests {
                 sample("id-a", "same", Some(1), None),
                 sample("id-b", "same", Some(1), None),
             ];
-            order(&mut items, mode, 0, items.len());
+            order(&mut items, mode, 0, usize::MAX);
             let mut ordered_keys = keys(&items);
             let mut expected = ordered_keys.clone();
             expected.sort();

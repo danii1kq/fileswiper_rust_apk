@@ -319,10 +319,8 @@ mod tests {
         let keys: HashSet<String> = items.iter().map(Item::key).collect();
         assert_eq!(keys.len(), items.len());
 
-        let albums: HashSet<&str> = scale(250)
-            .iter()
-            .map(|item| item.album_id.as_str())
-            .collect();
+        let rows = scale(250);
+        let albums: HashSet<&str> = rows.iter().map(|item| item.album_id.as_str()).collect();
         assert_eq!(albums.len(), 250);
     }
 }
