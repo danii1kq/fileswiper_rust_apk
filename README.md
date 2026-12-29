@@ -1,5 +1,5 @@
 <p align="center">
-  <img src="src/ui/folder.svg" width="120" alt="">
+  <img src="src/ui/logo.svg" width="92" alt="">
 </p>
 
 <h1 align="center">FileSwiper</h1>
@@ -18,28 +18,31 @@
 <p align="center">
   <img src="docs/screenshots/months-light.png" width="30%" alt="Month picker showing file counts and sizes">
   &nbsp;
-  <img src="docs/screenshots/filters-dark.png" width="30%" alt="File type and sort options in dark mode">
+  <img src="docs/screenshots/deck-dark.png" width="30%" alt="A card with a sample image and a folder button">
   &nbsp;
   <img src="docs/screenshots/review-light.png" width="30%" alt="The review list with one file marked and an option to remove it from the list">
 </p>
 
 <p align="center">
-  <sub>FileSwiper 1.2.0 · Russian interface · Light and dark themes · Screenshots from the Windows test host</sub>
+  <sub>FileSwiper 1.3.0 · Russian interface · Light and dark themes · Screenshots from the Windows test host</sub>
 </p>
 
 ## How it works
 
 After [granting access](docs/screenshots/access-light.png), you see [the month picker](docs/screenshots/months-dark.png) with file counts, sizes, and progress. Choose a month to open [the first card](docs/screenshots/deck-dark.png), or choose **За всё время** for all dates. Files with no usable date appear under **Без даты**.
 
-Use **Фильтры** to select photos, videos, audio, documents, or all files. Sort by size, date, or name. You can return to the month list at any time. Marks stay in one shared list across months and filters.
+Use [**Фильтры**](docs/screenshots/filters-dark.png) to select photos, videos, audio, documents, or all files. Sort by size, date, or name. You can return to the month list at any time. Marks stay in one shared list across months and filters.
 
 | Action | What happens |
 | :--- | :--- |
 | **Tap the card** | Open the built-in viewer. Go back to the same card without making a decision. |
+| **Tap the folder by the file name** · Показать в папке | Ask the file manager to show the containing folder from the card or the viewer. If no app handles directories, FileSwiper opens the system picker. Some providers ignore the starting location. |
 | **Swipe left** · Убрать | Mark the file for review. The original stays in place. |
 | **Swipe right** · Оставить | Keep the file and move to the next card. |
 | **Tap the center arrow** | Undo the last swipe. |
 | **Open the trash icon** | Check the list and total size, unmark individual files, then confirm up to 100 files at once. |
+
+A colored hint appears behind the card. Release when the label appears to commit the swipe. Reduced motion makes page changes and undo instant.
 
 ### Built-in viewer
 
