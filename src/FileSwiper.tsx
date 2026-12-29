@@ -1,11 +1,13 @@
 import { announce, batch, effect, Image, lifecycle, List, resource, Scroll, signal, Text, View, windowSize } from "nsh";
 import { BackHandler } from "nsh/mobile";
-import { empty, families, location, orders, size, totalSize, type Family, type Snapshot, type Sort, type Source, type Verdict } from "./session";
-import { Action, duration, Heading, motion, Note, Row, Title } from "./ui/controls";
-import { Deck, Preview } from "./ui/deck";
+import { empty, families, location, periodName, size, totalSize, type Family, type Snapshot, type Sort, type Source, type Verdict } from "./session";
+import { Action, duration, Heading, motion, Note, Title } from "./ui/controls";
+import { Deck } from "./ui/deck";
+import { Filters, Months } from "./ui/months";
+import { Viewer } from "./ui/viewer";
 import folder from "./ui/folder.svg";
 
-type Page="deck"|"options"|"inspect"|"review"|"confirm"|"result";
+type Page="months"|"deck"|"options"|"inspect"|"review"|"confirm"|"result";
 
 function Access(p:{request:()=>void; pick:()=>void; message:string}) {
   const short=()=>windowSize().height<660;
@@ -17,9 +19,9 @@ function Access(p:{request:()=>void; pick:()=>void; message:string}) {
           style={{width:"100%",maxWidth:340,height:short()?142:Math.min(285,windowSize().height*.32),objectFit:"contain"}}/>
       </View>
       <View class="gap-3 pb-6">
-        <Title large text="Разберите файлы свайпами"/>
-        <Text class="text-base leading-6 text-muted-foreground">Влево, чтобы убрать. Вправо, чтобы оставить. В корзину файлы попадут только после подтверждения.</Text>
-        <Note text={p.message || "Разрешите доступ ко всем файлам в настройках Android. Начнём с самых крупных."}/>
+        <Title large text="Разберите файлы по месяцам"/>
+        <Text class="text-base leading-6 text-muted-foreground">Выберите месяц и тип файлов. Смахните влево, чтобы отметить файл, или вправо, чтобы оставить.</Text>
+        <Note text={p.message || "Разрешите доступ в настройках Android. Файлы попадут в корзину только после подтверждения."}/>
       </View>
       <Action label="Дать доступ ко всем файлам" tone="primary" press={p.request}/>
       <Action label="Выбрать вручную" tone="plain" press={p.pick} hint="Просмотр без удаления"/>
@@ -28,29 +30,31 @@ function Access(p:{request:()=>void; pick:()=>void; message:string}) {
 }
 
 export function FileSwiper(p:{library:Source}) {
-  const state=signal<Snapshot>(empty), page=signal<Page>("deck");
-  const busy=signal(false), loading=signal(true), zoom=signal(false);
+  const state=signal<Snapshot>(empty), page=signal<Page>("months");
+  const busy=signal(false), loading=signal(true);
   const error=signal(""), notice=signal("");
   const current=()=>state().current, marks=()=>state().marks;
   const access=()=>!state().device && !state().count;
   const tray=()=>`К удалению: ${marks().length}`;
   const source=p.library;
   let reload=false;
+  let fromTray:Page="months";
 
   function go(to:Page) {
     if (busy()) return;
-    batch(()=>{page.set(to); zoom.set(false); notice.set("");});
+    if (to==="review" && page()!=="confirm") fromTray=page();
+    batch(()=>{page.set(to); notice.set("");});
   }
   function back() {
     if (busy()) return true;
     if (error()) { void run("load"); return true; }
-    if (page()==="deck") return false;
-    go(page()==="confirm"?"review":"deck");
+    if (page()==="months") return false;
+    go(page()==="confirm"?"review":page()==="review"?fromTray:page()==="inspect"?"deck":"months");
     return true;
   }
   BackHandler.on("press",back);
 
-  async function run(command:string|object, to:Page="deck", delay=0) {
+  async function run(command:string|object, to:Page="months", delay=0) {
     if (busy()) return false;
     const external=typeof command==="string";
     busy.set(true);
@@ -65,11 +69,11 @@ export function FileSwiper(p:{library:Source}) {
       const next:Snapshot=JSON.parse(reply);
       batch(()=>{
         state.set(next);
-        page.set((to==="inspect" && !next.current) || (to==="review" && !next.marks.length)?"deck":to);
+        page.set(!next.device && !next.count ? "months" :
+          to==="inspect" && !next.current ? "deck" : to==="review" && !next.marks.length ? fromTray : to);
         if (command==="request" && !next.device) notice.set("Доступ не выдан. Включите разрешение в Android или выберите файлы вручную.");
         if (next.interrupted) notice.set("Проверьте список. Прерванная операция не повторялась.");
-        if (next.marks.length===100 && to==="deck") page.set("review");
-        zoom.set(false);
+        if (next.marks.length===100 && to==="deck") { fromTray="deck"; page.set("review"); }
       });
       if (next.confirmed!==undefined) announce(`В корзине: ${next.confirmed}. Без подтверждения: ${next.failed}.`);
       return true;
@@ -95,13 +99,13 @@ export function FileSwiper(p:{library:Source}) {
     if (lifecycle()!=="active") return;
     queueMicrotask(()=>{
       if (lifecycle()!=="active") return;
-      if (!busy()) void run("load",page()==="confirm"?"review":page()==="result"?"deck":page());
+      if (!busy()) void run("load",page()==="confirm"?"review":page()==="result"?"months":page());
       else if (!loading()) reload=true;
     });
   });
   const image=resource(()=>{
     const item=current();
-    if (!item || loading() || lifecycle()!=="active" || (page()!=="deck" && page()!=="inspect")) return null;
+    if (!item || loading() || lifecycle()!=="active" || page()!=="deck") return null;
     return {revision:state().rev,index:item.index};
   },async key=>({...key,data:await source.preview(key.revision,key.index)}));
   function content() {
@@ -115,9 +119,11 @@ export function FileSwiper(p:{library:Source}) {
     if (saved) announce(verdict==="mark"?tray():verdict==="keep"?"Оставлено":"Пропущено");
     return saved;
   }
-  const undo=()=>void run({action:"undo"});
+  const undo=()=>void run({action:"undo"},"deck");
   const request=()=>void run("request"), pick=()=>void run("pick");
-  const change=(family:Family,sort:Sort)=>void run({action:"order",family,sort});
+  const refresh=()=>void run("load");
+  const change=(family:Family,sort:Sort)=>void run({action:"order",family,sort,period:""});
+  const open=(period:string)=>void run({action:"order",family:state().family,sort:state().sort,period},"deck");
 
   return <View class="flex-1 bg-background pt-[env(safe-area-inset-top)] pb-[env(safe-area-inset-bottom)] pl-[env(safe-area-inset-left)] pr-[env(safe-area-inset-right)]">
     <If when={lifecycle()==="active"}>
@@ -136,12 +142,16 @@ export function FileSwiper(p:{library:Source}) {
           <If when={access()} else={
             <View class="flex-1">
               <If when={notice()}><Note text={notice()}/></If>
+              <If when={page()==="months"}>
+                <Months state={state()} source={source} busy={busy()} open={open} filter={()=>go("options")}
+                  refresh={refresh} reset={()=>change("all","largest")} tray={()=>go("review")}/>
+              </If>
               <If when={page()==="deck"}>
                 <View class="flex-row items-center justify-between py-2 gap-2">
-                  <Action compact icon="tune" label="Порядок и доступ" disabled={busy()} press={()=>go("options")}/>
+                  <Action compact icon="back" label="К месяцам" disabled={busy()} press={back}/>
                   <View class="flex-1 items-center">
-                    <Text class="text-base font-bold text-foreground" style={{numberOfLines:1}}>{families[state().family]}</Text>
-                    <Note single text={`${Math.min(state().total,state().cursor+1)} из ${state().total}`}/>
+                    <Text class="text-base font-bold text-foreground" style={{numberOfLines:1}}>{periodName(state().period)}</Text>
+                    <Note single text={`${families[state().family]} · ${Math.min(state().total,state().cursor+1)} из ${state().total}`}/>
                   </View>
                   <Action icon="mark" tone={marks().length?"mark":"quiet"} label={String(marks().length)}
                     accessibleName={tray()} disabled={busy() || !marks().length} press={()=>go("review")} id="tray"/>
@@ -158,9 +168,8 @@ export function FileSwiper(p:{library:Source}) {
                         <Action tone="primary" label="Проверить список" press={()=>go("review")}/>
                       </If>
                       <If when={state().canUndo}><Action label="Отменить шаг" icon="undo" press={undo}/></If>
-                      <If when={state().family!=="all"}><Action label="Все файлы" press={()=>change("all",state().sort)}/></If>
-                      <If when={state().count>0}><Action label="Посмотреть заново" press={()=>void run({action:"restart"})}/></If>
-                      <Action label="Обновить" press={()=>void run("load")}/>
+                      <Action label="Выбрать другой месяц" press={back}/>
+                      <If when={state().total>0}><Action label="Посмотреть заново" press={()=>void run({action:"restart"},"deck")}/></If>
                       <If when={!state().count}><Action label="Выбрать вручную" press={pick}/></If>
                     </View>
                   </Scroll>
@@ -169,37 +178,12 @@ export function FileSwiper(p:{library:Source}) {
                 </If>
               </If>
               <If when={page()==="options"}>
-                <Heading text="Порядок и доступ" back={back} busy={busy()}/>
-                <Scroll class="flex-1">
-                  <View class="py-3"><Note text={state().device?"Память устройства":"Выбранные вручную · только чтение"}/></View>
-                  <If when={!state().device}><Row label="Дать доступ ко всем файлам" press={request}/></If>
-                  <Row label="Обновить список" press={()=>void run("load")}/>
-                  <Row label="Выбрать вручную" detail="Только просмотр" press={pick}/>
-                  <If when={!state().device}><Row label="Отключить выбранные файлы" press={()=>void run("disconnect")}/></If>
-                  <View class="pt-6"><Note text="Показывать"/></View>
-                  <Each of={Object.keys(families) as Family[]}>{key=>
-                    <Row label={families[key()]} selected={key()===state().family} disabled={busy()} press={()=>change(key(),state().sort)}/>
-                  }</Each>
-                  <View class="pt-6"><Note text="Порядок"/></View>
-                  <Each of={Object.keys(orders) as Sort[]}>{key=>
-                    <Row label={orders[key()]} selected={key()===state().sort} disabled={busy()} press={()=>change(state().family,key())}/>
-                  }</Each>
-                </Scroll>
+                <Filters state={state()} busy={busy()} back={back} apply={change} refresh={refresh}
+                  request={request} pick={pick} disconnect={()=>void run("disconnect")}/>
               </If>
               <If when={page()==="inspect" ? current() : null}>{item=>
-                <View class="flex-1 gap-3 pb-3">
-                  <Heading text="Сведения" back={back} busy={busy()}/>
-                  <Preview inspect item={item()} loading={image.loading()} content={content()} zoom={zoom()}/>
-                  <Scroll style={{maxHeight:windowSize().height*.42}}>
-                    <View class="gap-2">
-                      <Title text={item().name}/>
-                      <Note text={`${families[item().family]}  ·  ${size(item().size)}  ·  ${location(item())}`}/>
-                      <If when={content().startsWith("data:image/")}><Action label={zoom()?"Вписать":"Увеличить"} press={()=>zoom.set(!zoom())}/></If>
-                      <Action label="Открыть в приложении" icon="open" press={()=>void run(`viewer:${item().index}`)}/>
-                      <Note text="Приложение получит доступ на чтение этого файла."/>
-                    </View>
-                  </Scroll>
-                </View>
+                <Viewer source={source} rev={state().rev} item={item()} back={back}
+                  external={()=>void run(`viewer:${item().index}`,"deck")}/>
               }</If>
               <If when={page()==="review" || page()==="confirm"}>
                 <Heading text={page()==="review"?"К удалению":"В корзину?"} back={back} busy={busy()}/>
@@ -216,7 +200,7 @@ export function FileSwiper(p:{library:Source}) {
                     </View>
                     <If when={page()==="review"}>
                       <Action compact icon="undo" label={`Оставить ${row().name}`} disabled={busy()}
-                        press={()=>void run({action:"keep",index:row().index},marks().length>1?"review":"deck")}/>
+                        press={()=>void run({action:"keep",index:row().index},marks().length>1?"review":fromTray)}/>
                     </If>
                   </View>}
                 </List>

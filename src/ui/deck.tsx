@@ -1,9 +1,9 @@
 import { Button } from "nsh/base";
-import { fontScale, Image, reduceMotion, Scroll, signal, Text, View, windowSize, type GestureResponderEvent } from "nsh";
+import { fontScale, Image, reduceMotion, signal, Text, View, windowSize, type GestureResponderEvent } from "nsh";
 import { families, size, swipe, location, type FileRow, type Verdict } from "../session";
 import { Action, duration, Icon, motion, Note, Title } from "./controls";
 
-export function Preview(p: {item:FileRow; content:string; loading:boolean; zoom?:boolean; inspect?:boolean}) {
+function Preview(p: {item:FileRow; content:string; loading:boolean}) {
   const extension=()=>p.item.name.includes(".") ? p.item.name.split(".").pop()!.slice(0,9).toUpperCase() : families[p.item.family];
   return <View class="flex-1 min-h-24 rounded-[24px] bg-stage overflow-hidden justify-center items-center">
     <If when={p.content.startsWith("data:image/")} else={
@@ -15,15 +15,11 @@ export function Preview(p: {item:FileRow; content:string; loading:boolean; zoom?
         </View>
       }>
         <View class="w-full flex-1 p-5 bg-card">
-          <If when={p.inspect} else={
-            <Text class="text-base text-foreground" style={{numberOfLines:10}}>{p.content}</Text>
-          }>
-            <Scroll class="flex-1"><Text class="text-base text-foreground">{p.content}</Text></Scroll>
-          </If>
+          <Text class="text-base text-foreground" style={{numberOfLines:10}}>{p.content}</Text>
         </View>
       </If>
     }>
-      <Image src={p.content} class="w-full flex-1" style={{objectFit:p.zoom?"cover":"contain"}}
+      <Image src={p.content} class="w-full flex-1" style={{objectFit:"contain"}}
         fadeDuration={duration(motion.fade)}/>
     </If>
   </View>;
@@ -93,7 +89,7 @@ export function Deck(p: {
         transform:[{translateX:offset()},{rotate:`${reduceMotion()?0:Math.min(4,Math.max(-4,offset()/36))}deg`}],
         transitionProperty:"transform",transitionDuration:dragging() || instant()?0:duration(motion.exit),
       }}>
-        <Button class="flex-1 rounded-[24px] focus-visible:border-2 focus-visible:border-primary" accessibilityLabel={`Подробнее: ${p.item.name}`} onPress={()=>{
+        <Button class="flex-1 rounded-[24px] focus-visible:border-2 focus-visible:border-primary" accessibilityLabel={`Просмотреть: ${p.item.name}`} onPress={()=>{
           if (!dragging() && !exiting() && !p.busy) p.inspect();
         }}>
           <Preview item={p.item} content={p.content} loading={p.loading}/>
@@ -106,10 +102,10 @@ export function Deck(p: {
       </If>
     </View>
     <View class="gap-3 justify-center" style={{width:wide()?Math.min(320,windowSize().width*.48):"100%"}}>
-      <Button onPress={p.inspect} disabled={p.busy} class="min-h-14 gap-1 justify-center focus-visible:bg-muted active:opacity-70" accessibilityLabel="Подробнее">
+      <Button onPress={p.inspect} disabled={p.busy} class="min-h-14 gap-1 justify-center focus-visible:bg-muted active:opacity-70" accessibilityLabel="Просмотреть файл">
         <View class="flex-row items-center gap-2">
           <Text class="flex-1 text-[22px] font-bold text-foreground" style={{numberOfLines:1,textOverflow:"ellipsis-middle"}}>{p.item.name}</Text>
-          <Icon name="open" ink="muted-foreground"/>
+          <Icon name="arrow" ink="muted-foreground"/>
         </View>
         <Note single text={`${size(p.item.size)}  ·  ${location(p.item)}`}/>
       </Button>

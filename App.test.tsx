@@ -1,11 +1,19 @@
 import { expect, open, test } from "nsh/test";
-import { size, swipe } from "./src/session";
+import { fileCount, periodName, size, swipe } from "./src/session";
 
 const entry="./src/test/ReviewApp.tsx";
 const phone={width:390,height:844,reducedMotion:true};
+async function deck(options:Parameters<typeof open>[1]=phone,period="all") {
+  const app=await open(entry,options);
+  await app.waitFor("За всё время");
+  await app.press(`id:period-${period}`);
+  return app;
+}
 
 test("размеры и пороги свайпа",()=>{
   expect(size(1520000000)).toBe("1,5 ГБ");
+  expect(periodName("unknown")).toBe("Без даты");
+  expect([1,3,11,14,21].map(fileCount).join(", ")).toBe("1 файл, 3 файла, 11 файлов, 14 файлов, 21 файл");
   expect(swipe(95,0,390)).toBe(null);
   expect(swipe(-180,150,390)).toBe(null);
   expect(swipe(-180,0,390)).toBe("mark");
@@ -24,8 +32,29 @@ test("без разрешения видны только варианты до�
   await app.waitFor("Не удалось прочитать файлы. Выберите до 200 файлов за раз.");
 });
 
-test("первая карточка сразу, защита от короткого жеста и отмена",async()=>{
+test("сначала выбор месяца без фотографий, затем только файлы этого месяца",async()=>{
   const app=await open(entry,phone);
+  await app.waitFor("Январь 2026");
+  expect(app.texts()).toContain("2 файла  ·  38 МБ");
+  expect(app.texts()).not.toContain("Первый.jpg");
+  await app.press("Январь 2026");
+  await app.waitFor("Первый.jpg");
+  await app.press("Оставить");
+  await app.waitFor("Второй.mp4");
+  await app.press("label:К месяцам");
+  await app.waitFor("Осталось: 1");
+  await app.press("Январь 2026");
+  await app.waitFor("Второй.mp4");
+  await app.press("Оставить");
+  await app.waitFor("Всё просмотрено");
+  await app.press("Выбрать другой месяц");
+  await app.waitFor("Декабрь 2025");
+  await app.press("Декабрь 2025");
+  await app.waitFor("Третий.pdf");
+});
+
+test("защита от короткого жеста и отмена",async()=>{
+  const app=await deck();
   await app.waitFor("Первый.jpg");
   expect(app.texts()).not.toContain("Сначала крупные");
   await app.drag("id:card",{x:38,y:0});
@@ -39,7 +68,7 @@ test("первая карточка сразу, защита от коротко
 });
 
 test("отмена подтверждения и снятие отметки сохраняют оригинал",async()=>{
-  const app=await open(entry,phone);
+  const app=await deck();
   await app.waitFor("Убрать");
   await app.press("Убрать");
   await app.waitFor("Второй.mp4");
@@ -55,7 +84,7 @@ test("отмена подтверждения и снятие отметки с�
 });
 
 test("подтверждение отправляет ровно проверенный список",async()=>{
-  const app=await open(entry,{...phone,colorScheme:"dark"});
+  const app=await deck({...phone,colorScheme:"dark"});
   await app.waitFor("Убрать");
   await app.press("Убрать");
   await app.waitFor("Второй.mp4");
@@ -68,11 +97,11 @@ test("подтверждение отправляет ровно провере�
   await app.press("Переместить в корзину");
   await app.waitFor("В корзине: 2");
   await app.press("Готово");
-  await app.waitFor("Третий.pdf");
+  await app.waitFor("Выберите месяц");
 });
 
 test("узкий экран, крупный текст и скрытие в фоне",async()=>{
-  const app=await open(entry,{width:320,height:690,fontScale:1.3,reducedMotion:true});
+  const app=await deck({width:320,height:690,fontScale:1.3,reducedMotion:true});
   await app.waitFor("Первый.jpg");
   for (const name of ["Оставить","Убрать","Отменить шаг"]) {
     const bounds=app.layout(`label:${name}`);
@@ -83,27 +112,80 @@ test("узкий экран, крупный текст и скрытие в фо
   expect(app.texts()).not.toContain("Первый.jpg");
   await app.setLifecycle("active");
   await app.waitFor("Первый.jpg");
-  await app.press("label:Подробнее");
-  await app.waitFor("Сведения");
+  await app.press("label:Просмотреть файл");
+  await app.waitFor("Увеличить");
+  await app.press("Увеличить");
+  await app.waitFor("Вписать");
   await app.press("label:Назад");
   await app.waitFor("Убрать");
 });
 
-test("параметры открываются только по нажатию",async()=>{
+test("тип и порядок применяются вместе до выбора месяца",async()=>{
   const app=await open(entry,phone);
-  await app.waitFor("Первый.jpg");
-  await app.press("label:Порядок и доступ");
-  await app.waitFor("Показывать");
+  await app.waitFor("Январь 2026");
+  await app.press("label:Фильтры");
+  await app.waitFor("Тип файлов");
   await app.press("Видео");
-  await app.waitFor("Второй.mp4");
-  await app.press("label:Порядок и доступ");
-  await app.waitFor("Сначала новые");
   await app.press("Сначала новые");
+  await app.press("Показать месяцы");
+  await app.waitFor("Видео  ·  сначала новые");
+  await app.waitFor("Январь 2026");
+  expect(app.texts()).not.toContain("Декабрь 2025");
+  await app.press("Январь 2026");
+  await app.waitFor("Второй.mp4");
+  await app.press("label:Просмотреть файл");
+  await app.waitFor("Воспроизвести видео");
+  await app.press("Воспроизвести видео");
+  await app.waitFor("Коснитесь плеера для управления");
+  await app.press("label:Назад");
   await app.waitFor("Второй.mp4");
 });
 
+test("сброс пустого фильтра и отмена выбора",async()=>{
+  const app=await open(entry,phone);
+  await app.waitFor("Фильтры");
+  await app.press("Фильтры");
+  await app.waitFor("Аудио");
+  await app.press("Аудио");
+  await app.press("Показать месяцы");
+  await app.waitFor("Сбросить фильтры");
+  await app.press("Сбросить фильтры");
+  await app.waitFor("Декабрь 2025");
+  await app.press("Фильтры");
+  await app.waitFor("Фото");
+  await app.press("Фото");
+  await app.press("label:Назад");
+  await app.waitFor("Все файлы  ·  сначала крупные");
+});
+
+test("встроенный просмотр PDF, текста и неизвестного формата",async()=>{
+  const app=await deck(phone,"2025-12");
+  await app.waitFor("Третий.pdf");
+  await app.press("label:Просмотреть файл");
+  await app.waitFor("Страница 1 из 2");
+  await app.press("label:Следующая страница");
+  await app.waitFor("Страница 2 из 2");
+  await app.press("label:Предыдущая страница");
+  await app.waitFor("Страница 1 из 2");
+  await app.press("label:Назад");
+  await app.press("label:К месяцам");
+  await app.waitFor("Ноябрь 2025");
+  await app.press("Ноябрь 2025");
+  await app.waitFor("Заметка.txt");
+  await app.press("label:Просмотреть файл");
+  await app.waitFor("Текст заметки");
+  expect(app.texts()).toContain("Показаны первые 128 КБ текста.");
+  await app.press("label:Назад");
+  await app.press("label:К месяцам");
+  await app.waitFor("Без даты");
+  await app.press("Без даты");
+  await app.waitFor("Архив.zip");
+  await app.press("label:Просмотреть файл");
+  await app.waitFor("Просмотр недоступен");
+});
+
 test("в альбомной ориентации карточка и кнопки помещаются вместе",async()=>{
-  const app=await open(entry,{width:740,height:360,reducedMotion:true});
+  const app=await deck({width:740,height:360,reducedMotion:true});
   await app.waitFor("Первый.jpg");
   const stage=app.layout("id:card");
   const keep=app.layout("label:Оставить");
@@ -122,11 +204,7 @@ test("экран доступа помещается на небольшом т�
 });
 
 test("ручной пропуск не добавляет файл в корзину",async()=>{
-  const app=await open(entry,phone);
-  await app.waitFor("Первый.jpg");
-  await app.press("Оставить");
-  await app.waitFor("Второй.mp4");
-  await app.press("Оставить");
+  const app=await deck(phone,"2025-12");
   await app.waitFor("Пропуск");
   await app.drag("id:card",{x:-160,y:0});
   await app.waitFor("Всё просмотрено");
