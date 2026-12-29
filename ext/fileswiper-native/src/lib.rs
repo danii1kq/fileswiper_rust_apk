@@ -1,7 +1,9 @@
 use nsh_core::prelude::*;
 
 pub mod fixtures;
+pub mod ledger;
 pub mod model;
+pub mod store;
 
 #[native_module("fileswiper-native")]
 fn native(registry: &mut Registry) {
