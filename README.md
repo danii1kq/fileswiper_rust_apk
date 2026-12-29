@@ -119,3 +119,7 @@ cargo test --manifest-path ext/fileswiper-native/Cargo.toml --target-dir target 
 ```
 
 **More documentation (in Russian):** [Android storage and Trash](docs/android.md) · [Verification checklist](docs/verification.md) · [Android test app](android/probe/README.md)
+
+## License
+
+FileSwiper is available under the [MIT License](LICENSE). Third-party dependencies retain their own licenses.

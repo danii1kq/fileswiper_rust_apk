@@ -122,3 +122,7 @@ cargo test --manifest-path ext/fileswiper-native/Cargo.toml --target-dir target 
 ```
 
 Подробнее о [модулях на Rust](https://nsh.dev/docs/nshm/).
+
+## Лицензия
+
+FileSwiper распространяется по [лицензии MIT](LICENSE). Для сторонних зависимостей действуют их собственные лицензии.
