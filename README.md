@@ -1,75 +1,116 @@
-# FileSwiper
+<p align="center">
+  <img src="src/ui/folder.svg" width="120" alt="">
+</p>
 
-**FileSwiper 1.1 для Android.** Разбирайте файлы по одному, начиная с самых крупных. Интерфейс работает локально без регистрации. Сборка для тестирования: проверьте системную корзину на одноразовых файлах перед работой с личными данными.
+<h1 align="center">FileSwiper</h1>
 
-## Как попробовать
+<p align="center">
+  <strong>Sort through your Android files one swipe at a time.</strong><br>
+  Start with the largest files, keep what matters, and review the rest before it goes to Trash.
+</p>
 
-- **Дать доступ ко всем файлам** открывает системные настройки на Android 11+. После выдачи доступа сразу появится первый файл из общего хранилища, видимый в MediaStore. Повторный запуск возвращает к текущей карточке. Сменить порядок или тип можно кнопкой вверху слева.
-- Смахните **влево**, чтобы добавить файл в список к удалению, **вправо**, чтобы оставить. Кнопка в центре отменяет последний шаг. Свайпы не меняют оригиналы.
-- Нажмите на корзину вверху справа. Проверьте состав и общий размер, при необходимости снимите отметки. Только **Переместить в корзину** отправляет проверенные версии файлов в системную корзину, до 100 за раз. Место освободится после очистки корзины. Необратимого удаления в приложении нет.
-- На Android 8-10 доступно чтение. **Выбрать вручную** открывает системный выбор до 200 файлов только для просмотра. Для доступных типов приложение показывает миниатюру, страницу PDF, кадр видео или фрагмент текста.
-- **Подробнее** позволяет открыть фото, видео, запись, PDF или обычный текст во внешнем приложении. Выбранному приложению передаётся право чтения одного файла. Встроенного плеера нет. Облачный провайдер или внешнее приложение могут использовать сеть.
+<p align="center">
+  <strong>English</strong> · <a href="README-ru.md">Русский</a>
+  &nbsp;&nbsp;|&nbsp;&nbsp;
+  <a href="#how-it-works">How it works</a> · <a href="#build-the-apk">Build the APK</a> · <a href="#development">Development</a>
+</p>
 
-История и позиции сохраняются в приватной SQLite вне резервного копирования. Отключить доступ ко всем файлам можно через настройки Android. При следующей загрузке приложение удалит историю общего хранилища. Доступ к вручную выбранным файлам отключается отдельно.
+<p align="center">
+  <img src="docs/screenshots/access-light.png" width="30%" alt="FileSwiper asking for storage access and offering manual selection">
+  &nbsp;
+  <img src="docs/screenshots/deck-dark.png" width="30%" alt="A 20 MB file in dark mode with buttons to mark, undo, or keep">
+  &nbsp;
+  <img src="docs/screenshots/review-light.png" width="30%" alt="The review list with one file marked and an option to remove it from the list">
+</p>
 
-Ограничения доступа и корзины: [Android](docs/android.md).
-См. также [результаты проверок](docs/verification.md) и [отдельный стенд для эмулятора](android/probe/README.md).
+<p align="center">
+  <sub>FileSwiper 1.1.0 · Russian interface · Light and dark themes · Screenshots from the Windows test host</sub>
+</p>
 
-## Быстрый старт в PowerShell
+## How it works
 
-Выполняйте команды из корня проекта. Обёртка `nsh.cmd` подставляет локальные пути к инструментам только на время команды.
+Grant access once and FileSwiper opens the first file. The largest files come first by default. You can change the file type or sort order from the top-left menu, and pick up where you left off next time.
+
+| Action | What happens |
+| :--- | :--- |
+| **Swipe left** · Убрать | Mark the file for review. The original stays in place. |
+| **Swipe right** · Оставить | Keep the file and move to the next card. |
+| **Tap the center arrow** | Undo the last swipe. |
+| **Open the trash icon** | Check the list and total size, unmark individual files, then confirm up to 100 files at once. |
+
+For supported files, the card shows an image thumbnail, a video frame, a PDF page, or a text excerpt. To take a closer look, open the file in another app with temporary read access to that file alone.
+
+> [!WARNING]
+> **Confirmation moves real files to Android's Trash.** This debug build still needs on-device verification. Try it with disposable files first. Recovery depends on your device and storage provider. FileSwiper cannot restore files or empty Trash, and moving files there may not free space immediately.
+
+## Storage and privacy
+
+| Mode | Access |
+| :--- | :--- |
+| **Android 11+** | Choose **Дать доступ ко всем файлам** and enable *All files access* in Android settings. FileSwiper uses Android's MediaStore index to find files and request moves to Trash. |
+| **Android 8-10** | Read-only browsing of shared storage. |
+| **Manual selection** | Choose **Выбрать вручную** to open up to 200 files in the Android picker. This mode is read-only and works without broad storage access. |
+
+The automatic list excludes hidden files, `Android/data`, `Android/obb`, and anything outside the MediaStore index. Android may decline a move to Trash. FileSwiper checks the result before counting a file as moved.
+
+No account is required. FileSwiper keeps decisions and progress in a private SQLite database excluded from backups. It does not upload files or the catalog. External viewers and cloud document providers may use the network.
+
+To clear shared-storage history, revoke *All files access* in Android settings and reopen FileSwiper. Permissions for manually selected documents are managed separately.
+
+## Build the APK
+
+The following commands use **PowerShell on Windows** from the repository root.
+
+1. Install [NSH 0.11.1 and Rust](https://nsh.dev/docs/installation/), JDK 21, and a C/C++ toolchain. The Windows build was tested with Rust GNU and MinGW-w64.
+2. Install the [Android SDK](https://nsh.dev/docs/android/) with Platform 36, Build Tools 35.0.1, Platform Tools, and NDK r29. Set `JAVA_HOME` and `ANDROID_HOME` if you use custom paths.
+3. Add the ARM64 target and build:
 
 ```powershell
+rustup target add aarch64-linux-android
+.\nsh.cmd component add android
 .\nsh.cmd check
 .\nsh.cmd build App.tsx
 .\nsh.cmd test
 .\nsh.cmd package App.tsx --target android --abi arm64-v8a
 ```
 
-APK появится в `.nsh\out\FileSwiper.apk`. Для первого запуска на подключённом телефоне включите отладку по USB, подтвердите подключение и выполните одну из команд.
+**Output:** `.nsh\out\FileSwiper.apk` · ARM64 · min SDK 26 · target SDK 36. NSH uses a debug key by default. For distribution, use [your own signing key](https://nsh.dev/docs/packaging/).
+
+<details>
+<summary>Run on a phone or build for an emulator</summary>
+
+Enable USB debugging and authorize the computer on the phone, then choose one command:
 
 ```powershell
-# Режим разработки с обновлением TSX при сохранении
+# Development mode with live TSX updates
 .\nsh.cmd run App.tsx --target android
 
-# Установить и открыть автономную сборку
+# Install and launch a standalone APK
 .\nsh.cmd package App.tsx --target android --abi arm64-v8a --run
 ```
 
-Чтобы включить в APK также 32-битный ARM и x86_64 для эмулятора, укажите все три архитектуры.
+To include 32-bit ARM and x86_64 alongside ARM64:
 
 ```powershell
+rustup target add armv7-linux-androideabi x86_64-linux-android
 .\nsh.cmd package App.tsx --target android --abi arm64-v8a,armeabi-v7a,x86_64
 ```
 
-Первый запуск Cargo для каждой архитектуры занимает время. По умолчанию NSH подписывает APK отладочным ключом. Для публикации нужен [собственный ключ](https://nsh.dev/docs/packaging/).
+</details>
 
-## Где менять приложение
+## Development
 
-- `App.tsx` подключает нативную библиотеку. `src/FileSwiper.tsx` управляет навигацией и жизненным циклом, `src/ui/` содержит карточку и общие элементы управления. Цвета заданы в `nsh.json`.
-- `ext/fileswiper-native/src/lib.rs` регистрирует `Library`. В Rust остаются идентификаторы оригиналов, версии, порядок карточек, журнал решений и SQLite. Интерфейс получает только данные для отображения.
-- `App.test.tsx` проверяет основные переходы без телефона. Отдельно запустить Rust: `cargo test --manifest-path ext/fileswiper-native/Cargo.toml --target-dir target --locked`.
-- `nsh.json` задаёт `io.github.danii1kq.fileswiper`. Поле `dependencies` связывает TSX с локальным модулем.
-- После изменения API Rust выполните `.\nsh.cmd check`. NSH обновит типы в `.nsh/types/` автоматически.
-- `"capabilities": {}` ограничивает возможности TSX. Доступ к выбранным документам обрабатывает нативный модуль через Android. NSH может добавить сетевые разрешения в манифест; приложение не отправляет каталог и файлы на сервер.
+| Path | Responsibility |
+| :--- | :--- |
+| [`App.tsx`](App.tsx) · [`src/FileSwiper.tsx`](src/FileSwiper.tsx) | Native module setup, navigation, and app lifecycle |
+| [`src/ui/`](src/ui/) · [`nsh.json`](nsh.json) | Swipe gestures, controls, illustrations, theme colors, and Android configuration |
+| [`ext/fileswiper-native/`](ext/fileswiper-native/) | Rust review queue, file identity checks, SQLite, and Android storage operations |
+| [`App.test.tsx`](App.test.tsx) | Interface tests that run without a phone |
 
-## На другом компьютере
-
-Установите [NSH 0.11.1 и Rust](https://nsh.dev/docs/installation/), JDK 21 и [Android SDK](https://nsh.dev/docs/android/) с платформой 36, Build Tools 35.0.1, Platform Tools и NDK r29. Для Rust на Windows нужен также подходящий компилятор C/C++. Сборка проверена с Rust GNU и MinGW-w64.
-
-Укажите `JAVA_HOME` и `ANDROID_HOME`, если инструменты находятся вне стандартных путей. Обёртка ищет JDK 21 в `%USERPROFILE%\sdk`, Android SDK в `%LOCALAPPDATA%\Android\Sdk`, а NSH в `%LOCALAPPDATA%\nsh\bin` и PATH. Версия CLI должна совпадать с версией `nsh-core` в `ext/fileswiper-native/Cargo.toml`.
+Keep the NSH CLI version aligned with `nsh-core` in [`Cargo.toml`](ext/fileswiper-native/Cargo.toml). Run `.\nsh.cmd check` after changing the Rust API to regenerate TypeScript definitions. To run the Rust tests separately:
 
 ```powershell
-rustup target add aarch64-linux-android armv7-linux-androideabi x86_64-linux-android
-.\nsh.cmd component add android
+cargo test --manifest-path ext/fileswiper-native/Cargo.toml --target-dir target --locked
 ```
 
-Чтобы создать ещё один проект в соседней папке с теми же настройками Windows, выполните команды ниже. Файл `.cargo/config.toml` включает для MinGW функции Windows 10, которые использует QuickJS.
-
-```powershell
-.\nsh.cmd init ..\my-app --template mixed
-Copy-Item .\nsh.cmd ..\my-app\
-Copy-Item .\.cargo ..\my-app\ -Recurse
-```
-
-Подробнее о [модулях на Rust](https://nsh.dev/docs/nshm/).
+**More documentation (in Russian):** [Android storage and Trash](docs/android.md) · [Verification checklist](docs/verification.md) · [Android test app](android/probe/README.md)
