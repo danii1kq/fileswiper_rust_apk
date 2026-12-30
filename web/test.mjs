@@ -12,7 +12,7 @@ const {fixture,controller}=await import("data:text/javascript;base64,"+Buffer.fr
 const browser=await chromium.launch({executablePath:process.env.CHROME_PATH})
 after(()=>browser.close())
 
-async function setup(t,{width=390,height=820,dark=false,font=1,reduced=true}={}) {
+async function setup(t,{width=390,height=820,dark=false,font=1,reduced=true,screenshot=false}={}) {
   const page=await browser.newPage({viewport:{width,height},hasTouch:true})
   page.setDefaultTimeout(3500)
   const errors=[]
@@ -20,6 +20,17 @@ async function setup(t,{width=390,height=820,dark=false,font=1,reduced=true}={})
   page.on("request",r=>{ if(r.url().startsWith("http"))errors.push(r.url()) })
   t.after(async()=>{await page.close();assert.deepEqual(errors,[])})
   const source=fixture()
+  if (screenshot) {
+    const run=source.run
+    source.run=async(...args)=>{
+      const state=JSON.parse(await run(...args))
+      if (state.current) {
+        state.current.name="Screenshot_20261230-132737_Chrome_This_is_a_very_long_window_title.png"
+        state.current.album="Pictures/Screenshots"
+      }
+      return JSON.stringify(state)
+    }
+  }
   if (process.env.SAMPLE_PNG) {
     const image="data:image/png;base64,"+readFileSync(process.env.SAMPLE_PNG).toString("base64")
     source.preview=async (_,index)=>index===0?image:null
@@ -53,6 +64,20 @@ async function setup(t,{width=390,height=820,dark=false,font=1,reduced=true}={})
   return {page,app,click,see,shot,model:()=>model}
 }
 
+test("Screenshot names never push decision buttons off screen",async t=>{
+  const {page,click,shot}=await setup(t,{width:320,height:640,font:1.3,screenshot:true})
+  await click(/^Январь/)
+  await page.locator(".metadata").waitFor()
+  await shot("long-name")
+  for (const name of ["Убрать","Отменить шаг","Оставить","Показать в папке"]) {
+    const b=await page.getByRole("button",{name,exact:true}).boundingBox()
+    assert.ok(b.x>=0 && b.x+b.width<=320 && b.y+b.height<=640 && b.height>=48,name+" "+JSON.stringify(b))
+  }
+  await click("Оставить")
+  await click("Отменить шаг")
+  await click("Убрать")
+  await click("К удалению: 1")
+})
 test("Month selection, swipe threshold, undo, folder, native viewer, progress",async t=>{
   const {page,app,click,see,model,shot}=await setup(t,{reduced:false})
   if(process.env.SAMPLE_PNG) await page.locator(".album-photo").first().waitFor()

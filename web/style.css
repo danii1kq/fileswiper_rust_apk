@@ -169,9 +169,9 @@ small,.secondary {font-size:.875rem;}
 .stage[data-action=keep] .hint {left:8px;}
 .stage:not([data-action=keep]) .hint {right:8px;}
 .text-preview {padding:22px;text-align:left;width:100%;height:100%;overflow:hidden;white-space:pre-wrap;word-break:break-word;color:var(--ink);}
-.rail {display:grid;gap:10px;align-content:center;}
+.rail {display:grid;grid-template-columns:minmax(0,1fr);min-width:0;gap:10px;align-content:center;}
 .metadata {gap:8px;}
-.metadata button:first-child {min-width:0;text-align:left;padding:8px 2px;}
+.metadata button:first-child {flex:1;min-width:0;text-align:left;padding:8px 2px;}
 .metadata b,.metadata span {display:block;text-overflow:ellipsis;white-space:nowrap;overflow:hidden;}
 .metadata b {font-weight:500;font-size:1.125rem;}
 .metadata span {color:var(--sub);font-size:.875rem;margin-top:2px;}
