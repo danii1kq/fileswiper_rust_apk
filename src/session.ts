@@ -81,6 +81,7 @@ export function fileInfo(row:FileRow) {
   return size(row.size)+"  ·  "+(row.album || families[row.family]);
 }
 
+export const swipeDuration=(speed=0)=>Math.max(110,180-Math.abs(speed)*48);
 export const swipeDistance=(width:number)=>Math.max(64,Math.min(118,width*.24));
 
 export function swipe(dx:number, dy:number, width:number,velocity=0) {

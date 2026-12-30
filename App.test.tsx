@@ -66,6 +66,32 @@ test("только нативное подтверждение отправля�
   expect(view().page).toBe("result");
 });
 
+test("последний файл месяца открывает проверку, отмена возвращает к нему",async()=>{
+  const {host,view,send}=await session();
+  await host.receive({action:"open",period:"2026-01",rev:view().state.rev});
+  await send("mark",0);
+  expect(view().page).toBe("deck");
+  await send("keep",1);
+  expect(view().page).toBe("review");
+  expect(view().state.marks.length).toBe(1);
+  await host.confirm();
+  expect(view().page).toBe("review");
+  host.back();
+  expect(view().page).toBe("deck");
+  await send("undo");
+  expect(view().state.current?.index).toBe(1);
+});
+
+test("месяц без отметок завершается без пустой корзины",async()=>{
+  const {host,view,send}=await session();
+  await host.receive({action:"open",period:"2026-01",rev:view().state.rev});
+  await send("keep",0);
+  await send("keep",1);
+  expect(view().page).toBe("deck");
+  expect(view().state.current).toBe(null);
+  expect(view().state.marks.length).toBe(0);
+});
+
 test("в карточке открывается только оригинал текущего фото",async()=>{
   const source=fixture();
   source.preview=async()=>"data:image/jpeg;base64,thumbnail";

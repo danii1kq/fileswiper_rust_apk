@@ -4,7 +4,7 @@ import { App, Page, Navbar, Button, Chip, List, ListItem, Progressbar, Sheet, Ra
 import { ArrowLeft, AudioLines, Check, ArrowRight, ArrowUpRight, Clapperboard, FileText, Files, Folder, FolderSearch, Image, Layers, RefreshCw, SlidersHorizontal, Trash2, Undo2, X } from "lucide-react";
 import { families, fileCount, fileDate, fileInfo, orders, periodName, size, totalSize, type Family, type Period, type Sort } from "../src/session";
 import type { Command, Model } from "../src/controller";
-import { Deck } from "./Deck";
+import { Deck, useDeckExit } from "./Deck";
 import { Shuffle, ArrowDownUp, ChevronDown } from "lucide-react";
 import { filterName, includesType, toggleType } from "../src/session";
 
@@ -203,7 +203,8 @@ function Review({m,send}:Props) {
 }
 
 function Root() {
-  const [m,set]=useState<Screen>();
+  const [incoming,set]=useState<Screen>();
+  const {m,hold,attempt,leaving}=useDeckExit(incoming);
   useEffect(()=>{
     const receive=(e:MessageEvent)=>{
       if(typeof e.data!=="string") return;
@@ -224,7 +225,7 @@ function Root() {
   if (!m) return null;
   const {state:s,page}=m;
   const send:Send=(action,details={})=>{
-    if (!m.busy) window.nsh.postMessage(JSON.stringify({...details,action,rev:s.rev}));
+    if (!m.busy && !leaving) window.nsh.postMessage(JSON.stringify({...details,action,rev:s.rev}));
   };
   const props={m,send};
   const home=page==="months" || page==="options";
@@ -236,7 +237,7 @@ function Root() {
           <Button rounded onClick={()=>send("load")}>Обновить</Button><Button clear onClick={()=>send("pick")}>Выбрать вручную</Button></section>:
           !s.count && !s.device && !s.rev && m.busy?<div className="empty"><Preloader/>Проверяем файлы…</div>:
           !s.count && !s.device?<Access {...props}/>:home?<Library {...props}/>:page==="deck"?
-          <section className={m.playing?"column player-rail":"column enter"}>{!m.playing && <Header {...props}/>}<Deck {...props}/></section>:
+          <section className={m.playing?"column player-rail":"column enter"}>{!m.playing && <Header {...props}/>}<Deck {...props} hold={hold} attempt={attempt}/></section>:
           page==="review"?<Review {...props}/>:page==="result"?
           <section className="empty enter"><Check size={48}/><h1>В корзине: {s.confirmed??0}</h1>
             {!!s.failed && <p>Без подтверждения: {s.failed}. Проверьте доступ.</p>}

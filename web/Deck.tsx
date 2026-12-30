@@ -1,7 +1,7 @@
 import { useLayoutEffect, useRef, useState, type PointerEvent } from "react";
 import { Button, Preloader, Progressbar } from "konsta/react";
 import { AudioLines, Check, Clapperboard, Expand, FileText, FolderOpen, Image, SkipForward, Trash2, Undo2 } from "lucide-react";
-import { families, fileDate, size, swipe, swipeDistance, type Verdict } from "../src/session";
+import { families, fileDate, size, swipe, swipeDistance, swipeDuration, type Verdict } from "../src/session";
 import type { Screen, Send } from "./main";
 import { Play } from "lucide-react";
 
@@ -68,7 +68,7 @@ function Card({m,send,undo,hold}:Props & {undo:Verdict|null;hold:(ms:number)=>vo
     start.current=null;
     delete deck.dataset.dragging;
     feedback(v,1,true);
-    const duration=reduced || !card.animate?0:Math.max(110,180-Math.abs(speed)*48);
+    const duration=reduced || m.playing || !card.animate?0:swipeDuration(speed);
     if (duration) {
       const travel=side*Math.max(width*1.32,(window.innerWidth+width)/2+80);
       card.animate([
@@ -159,11 +159,12 @@ function Card({m,send,undo,hold}:Props & {undo:Verdict|null;hold:(ms:number)=>vo
   </div>;
 }
 
-export function Deck({m,send}:Props) {
+// Hold the outgoing card through its animation even when the final swipe
+// routes directly to review. File decisions are still sent immediately.
+export function useDeckExit(incoming:Screen|undefined) {
   const [leaving,setLeaving]=useState<{screen:Screen;end:number}|null>(null);
   const [attempt,setAttempt]=useState(0);
-  const pending=leaving && leaving.screen.state.rev===m.state.rev;
-  const screen=leaving?.screen??m, s=screen.state;
+  const pending=leaving && leaving.screen.state.rev===incoming?.state.rev;
   useLayoutEffect(()=>{
     if (!leaving) return;
     // Save in parallel with the exit. Remount even on a dropped bridge
@@ -171,13 +172,21 @@ export function Deck({m,send}:Props) {
     const timer=setTimeout(()=>{setAttempt(n=>n+1);setLeaving(null);},pending?900:Math.max(0,leaving.end-performance.now()));
     return ()=>clearTimeout(timer);
   },[leaving,pending]);
+  return {
+    m:leaving?.screen??incoming,attempt,leaving:!!leaving,
+    hold:(ms:number)=>{if(incoming)setLeaving({screen:incoming,end:performance.now()+ms});},
+  };
+}
+
+export function Deck({m,send,attempt,hold}:Props & {attempt:number;hold:(ms:number)=>void}) {
+  const s=m.state;
   const previous=useRef(s);
   const undo=s.cursor===previous.current.cursor-1?previous.current.undoVerdict:null;
   useLayoutEffect(()=>{previous.current=s;},[s]);
   return <>
     <Progressbar className="position" progress={m.state.cursor/Math.max(1,m.state.total)}/>
-    {s.current?<Card key={s.rev+":"+s.current.index+":"+attempt} m={screen} send={send} undo={undo}
-      hold={ms=>setLeaving({screen,end:performance.now()+ms})}/>:<div className="empty enter">
+    {s.current?<Card key={s.rev+":"+s.current.index+":"+attempt} m={m} send={send} undo={undo}
+      hold={hold}/>:<div className="empty enter">
       <Check size={54}/><h1>Всё просмотрено</h1>
       {!!s.marks.length && <Button rounded large onClick={()=>send("review")}>Проверить список ({s.marks.length})</Button>}
       {s.canUndo && <Button rounded tonal onClick={()=>send("undo")}>Отменить шаг</Button>}

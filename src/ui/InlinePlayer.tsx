@@ -1,6 +1,6 @@
 import { reduceMotion, resource, signal, Text, Video, View, type VideoRef } from "nsh";
 import { Slider } from "nsh/base";
-import { swipe, type FileRow, type Source, type ViewerPage, type Verdict } from "../session";
+import { swipe, swipeDuration, type FileRow, type Source, type ViewerPage, type Verdict } from "../session";
 import { Action, Icon, Note } from "./controls";
 
 function clock(n:number) {
@@ -9,7 +9,7 @@ function clock(n:number) {
 }
 
 export function InlinePlayer(p:{
-  source:Source; item:FileRow; rev:number; position:string;
+  source:Source; item:FileRow; rev:number; position:string; exit?:Verdict;
   close:()=>void; inspect:()=>void; decide:(v:Verdict)=>void;
 }) {
   const paused=signal(false), ended=signal(false), failed=signal(false);
@@ -18,6 +18,7 @@ export function InlinePlayer(p:{
   const audio=()=>p.item.family==="audio";
   let player:VideoRef|undefined;
   let start:{id:number;x:number;y:number;time:number}|undefined, width=360;
+  const slide=()=>p.exit?(p.exit==="keep"?1:-1)*(width+96):x();
   const media=resource(()=>({rev:p.rev,index:p.item.index}),async key=>{
     const raw=await p.source.inspect(key.rev,key.index,0);
     const data:ViewerPage|null=raw ? JSON.parse(raw) : null;
@@ -55,7 +56,8 @@ export function InlinePlayer(p:{
       <View class="flex-1">
         <View class="flex-1 bg-stage overflow-hidden rounded-[20px] items-center justify-center"
           onLayout={e=>{width=e.bounds.size.width;}}
-          style={{transform:[{translateX:x()}],transitionProperty:"transform",transitionDuration:dragging() || reduceMotion()?0:180}}
+          style={{transform:[{translateX:slide()},{rotate:reduceMotion()?0:Math.max(-10,Math.min(10,slide()/22))+"deg"}],
+            transitionProperty:"transform",transitionDuration:dragging() || reduceMotion()?0:swipeDuration()}}
           onTouchStartCapture={e=>{
             if(e.touches.length>1) return cancel();
             start={id:e.identifier,x:e.pageX,y:e.pageY,time:e.timestamp};
@@ -70,7 +72,7 @@ export function InlinePlayer(p:{
             cancel();
             if(verdict) p.decide(verdict==="mark" && !p.item.canMark?"skip":verdict);
           }}>
-          <Video ref={ref=>{player=ref;}} src={uri()} controls={false} paused={paused()}
+          <Video ref={ref=>{player=ref;}} src={uri()} controls={false} paused={paused() || !!p.exit}
             class={audio()?"w-1 h-1":"w-full h-full"} style={{objectFit:"contain"}}
             onLoad={e=>length.set(Math.max(0,e.duration))}
             onProgress={e=>{

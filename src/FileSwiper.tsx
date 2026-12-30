@@ -2,7 +2,7 @@ import { announce, colorScheme, effect, fontScale, lifecycle, List, reduceMotion
 import { BackHandler } from "nsh/mobile";
 import html from "../web/generated";
 import { controller, initial, type Command, type Model } from "./controller";
-import { fileDate, fileInfo, totalSize, type Source } from "./session";
+import { fileDate, fileInfo, swipeDuration, totalSize, type Source } from "./session";
 import { Action, Heading, Note, Title } from "./ui/controls";
 import { Viewer } from "./ui/viewer";
 import { InlinePlayer } from "./ui/InlinePlayer";
@@ -73,7 +73,7 @@ function Surface(p:{model:Model; app:ReturnType<typeof controller>; source:Sourc
   }>
     <View class={wide()?"flex-1 flex-row":"flex-1"}>
       <If when={p.model.playing?p.model.state.current:null}>{file=>
-        <InlinePlayer source={p.source} item={file()} rev={p.model.state.rev}
+        <InlinePlayer source={p.source} item={file()} rev={p.model.state.rev} exit={p.model.playerExit}
           position={`${p.model.state.cursor+1} из ${p.model.state.total}`}
           close={p.app.back} inspect={()=>act("inspect")} decide={act}/>
       }</If>
@@ -88,7 +88,7 @@ function Surface(p:{model:Model; app:ReturnType<typeof controller>; source:Sourc
 
 export function FileSwiper(p:{library:Source}) {
   const model=signal<Model>(initial);
-  const app=controller(p.library,m=>model.set(m),announce);
+  const app=controller(p.library,m=>model.set(m),announce,()=>reduceMotion()?0:swipeDuration());
   BackHandler.on("press",app.back);
   effect(()=>{
     if (lifecycle()==="active") queueMicrotask(()=>{if (lifecycle()==="active") void app.resume();});

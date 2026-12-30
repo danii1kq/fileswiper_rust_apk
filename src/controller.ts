@@ -1,9 +1,10 @@
-import { empty, validFilter, orders, type Period, type Snapshot, type Source, type ViewerPage } from "./session";
+import { empty, validFilter, orders, type Period, type Snapshot, type Source, type Verdict, type ViewerPage } from "./session";
 
 export type Page = "months" | "options" | "deck" | "inspect" | "review" | "confirm" | "result";
 export type Model = {
   page:Page; state:Snapshot; groups:Period[]; busy:boolean; notice:string;
   error:boolean; preview:string; nextPreview:string; loadingPreview:boolean; playing:boolean;
+  playerExit?:Verdict;
 };
 export type Command = {
   action:string; rev:number; index?:number; family?:string; sort?:string; period?:string;
@@ -15,7 +16,7 @@ export const initial:Model = {
 
 // Lives in NSH. The embedded page can request UI actions, never a raw library
 // command, file path, URI or a set of files to trash.
-export function controller(source:Source, publish:(m:Model)=>void, announce:(text:string)=>void) {
+export function controller(source:Source, publish:(m:Model)=>void, announce:(text:string)=>void, playerDuration=()=>0) {
   let model={...initial,busy:false};
   let fromTray:Page="months", background=false, reload=false, previewId=0;
   const update=(patch:Partial<Model>)=>{
@@ -65,26 +66,34 @@ export function controller(source:Source, publish:(m:Model)=>void, announce:(tex
     return true;
   }
 
-  async function run(command:string|object, page:Page="months") {
+  async function run(command:string|object, page:Page="months", playerExit?:Verdict) {
     if (model.busy) return;
     const raw=typeof command==="string"?command:JSON.stringify(command);
     ++previewId;
-    update({busy:true,error:false,notice:"",playing:false});
+    const ms=playerExit?playerDuration():0;
+    update({busy:true,error:false,notice:"",playing:ms>0,playerExit});
     try {
-      const state:Snapshot=JSON.parse(await source.run(model.state.rev,raw));
+      const saving=source.run(model.state.rev,raw);
+      const rawState=ms?(await Promise.all([saving,new Promise<void>(done=>setTimeout(done,ms))]))[0]:await saving;
+      const state:Snapshot=JSON.parse(rawState);
       if (!state.device && !state.count) page="months";
       if (page==="inspect" && !state.current) page="deck";
       if (page==="review" && !state.marks.length) page=fromTray;
-      if (page==="deck" && state.marks.length===100) { fromTray="deck"; page="review"; }
+      const decided=typeof command==="object" && "verdict" in command;
+      const finishedMonth=decided && state.period!=="" && !state.current && state.marks.length>0;
+      if (page==="deck" && (finishedMonth || state.marks.length===100)) {
+        fromTray="deck";
+        page="review";
+      }
       let notice="";
       if (command==="request" && !state.device) notice="Доступ не выдан. Разрешите его в настройках Android.";
       if (state.interrupted) notice="Проверьте список. Прерванная операция не повторялась.";
-      const advance=page==="deck" && typeof command==="object" && "verdict" in command
+      const advance=page==="deck" && decided
         && state.current?.index===model.state.next;
-      update({state,page,notice,preview:advance?model.nextPreview:"",nextPreview:"",loadingPreview:false});
+      update({state,page,notice,preview:advance?model.nextPreview:"",nextPreview:"",loadingPreview:false,playing:false,playerExit:undefined});
       if (page==="months" || page==="options") await periods();
       if (state.confirmed!==undefined) announce(`В корзине: ${state.confirmed}. Без подтверждения: ${state.failed}.`);
-      if (typeof command==="object" && "verdict" in command)
+      if (decided)
         announce(command.verdict==="mark"?"К удалению: "+state.marks.length:command.verdict==="keep"?"Оставлено":"Пропущено");
       preview();
     } catch {
@@ -92,7 +101,7 @@ export function controller(source:Source, publish:(m:Model)=>void, announce:(tex
         raw.startsWith("viewer:")?"Нет доступа к файлу или подходящего приложения.":
         raw==="request"?"Не удалось открыть разрешения. Проверьте настройки Android.":
         raw==="pick"?"Не удалось прочитать файлы. Выберите до 200 файлов за раз.":"";
-      update({notice,error:!notice});
+      update({notice,error:!notice,playing:false,playerExit:undefined});
     } finally {
       update({busy:false});
       if (reload && !background) resume();
@@ -161,7 +170,7 @@ export function controller(source:Source, publish:(m:Model)=>void, announce:(tex
     if (c.action==="inspect") return go("inspect");
     if (c.action==="folder") return folder();
     if (c.action==="keep" || c.action==="skip" || (c.action==="mark" && item.canMark && state.marks.length<100))
-      return run({action:"decide",index:item.index,verdict:c.action},"deck");
+      return run({action:"decide",index:item.index,verdict:c.action},"deck",model.playing?c.action:undefined);
   }
   function eligible(c:Command) {
     return !background && !model.busy && model.page==="months" && c.rev===model.state.rev;
