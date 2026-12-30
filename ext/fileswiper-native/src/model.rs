@@ -24,6 +24,14 @@ pub enum Capability {
     ViewOnly,
 }
 
+#[derive(Clone, Copy, Debug, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub enum DateSource {
+    Taken,
+    Modified,
+    Added,
+}
+
 const MAX_DATE_MS: i64 = 4_102_444_800_000; // 2100-01-01T00:00:00Z
 
 fn trusted(ms: Option<i64>) -> Option<i64> {
@@ -44,12 +52,18 @@ impl Item {
 
     /// Primary grouping date in UTC milliseconds, or `None` for Date unknown.
     pub fn date_ms(&self) -> Option<i64> {
-        match self.family.as_str() {
-            "photo" | "video" => trusted(self.taken_ms)
-                .or_else(|| trusted(self.modified_ms))
-                .or_else(|| trusted(self.added_ms)),
-            _ => trusted(self.modified_ms).or_else(|| trusted(self.added_ms)),
+        self.date().map(|(ms, _)| ms)
+    }
+
+    pub fn date(&self) -> Option<(i64, DateSource)> {
+        if matches!(self.family.as_str(), "photo" | "video")
+            && let Some(ms) = trusted(self.taken_ms)
+        {
+            return Some((ms, DateSource::Taken));
         }
+        trusted(self.modified_ms)
+            .map(|ms| (ms, DateSource::Modified))
+            .or_else(|| trusted(self.added_ms).map(|ms| (ms, DateSource::Added)))
     }
 }
 

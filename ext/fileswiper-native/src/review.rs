@@ -1,5 +1,5 @@
 use crate::{
-    catalog::{month, order},
+    catalog::{local_date, month, month_key, order},
     ledger::{Book, Ledger, Verdict},
     model::{Capability, Item},
 };
@@ -395,8 +395,12 @@ impl Review {
         let book = self.log.book();
         let row = |index: usize| {
             let item = &self.catalogue[index];
+            let date = local_date(item, zone);
             json!({"index":index,"family":item.family,"name":item.name,"album":item.album,
-                "month":month(item,zone),"size":item.size.map(|n|n.to_string()),
+                "month":month_key(date),"size":item.size.map(|n|n.to_string()),
+                "date":date.map(|(local,source)|json!({
+                    "local":local.format("%Y-%m-%dT%H:%M:%S").to_string(),"source":source
+                })),
                 "canMark":self.device && item.capability == Capability::Trash && !item.protected})
         };
         let current = book
@@ -516,6 +520,36 @@ mod tests {
         assert!(!review.load_device(true, false, false));
         assert!(review.load_device(true, true, false));
         assert!(!review.load_device(false, true, false));
+    }
+
+    #[test]
+    fn card_and_marks_show_the_same_local_timestamp_as_the_month() {
+        let mut r = library(1);
+        let mut item = r.item(0).unwrap().clone();
+        item.taken_ms = Some(1_735_689_599_000);
+        item.modified_ms = Some(1_735_689_600_000);
+        item.added_ms = Some(1_735_689_601_000);
+        for (family, source, stamp) in [
+            ("photo", "taken", "2025-01-01T02:59:59"),
+            ("video", "taken", "2025-01-01T02:59:59"),
+            ("document", "modified", "2025-01-01T03:00:00"),
+            ("audio", "added", "2025-01-01T03:00:01"),
+        ] {
+            if family == "audio" {
+                item.modified_ms = None;
+            }
+            item.family = family.into();
+            r.replace(vec![item.clone()], true, "UTC");
+            let current = &r.view("Europe/Moscow")["current"];
+            assert_eq!(current["month"], "2025-01");
+            assert_eq!(current["date"], json!({"source":source,"local":stamp}));
+            mark(&mut r, 0);
+            assert_eq!(r.view("GMT+03:00")["marks"][0]["date"], current["date"]);
+            r.apply(Command::Undo, "UTC").unwrap();
+        }
+        item.added_ms = None;
+        r.replace(vec![item], true, "UTC");
+        assert!(r.view("UTC")["current"]["date"].is_null());
     }
 
     #[test]

@@ -1,12 +1,12 @@
 use std::cmp::{Ordering, Reverse};
 
-use chrono::{Datelike, FixedOffset, TimeZone, Utc};
+use chrono::{Datelike, FixedOffset, NaiveDateTime, TimeZone, Utc};
 use chrono_tz::Tz;
 use rand::Rng;
 use rand::SeedableRng;
 use rand::rngs::SmallRng;
 
-use crate::model::Item;
+use crate::model::{DateSource, Item};
 
 const DIGIT_SORT_RANK: u32 = 500;
 
@@ -16,25 +16,26 @@ const DIGIT_SORT_RANK: u32 = 500;
 /// such as `+03:00` or `-0530`, or `UTC`. Timestamps that are missing or
 /// implausible, and unrecognised zones, produce `unknown`.
 pub fn month(item: &Item, zone: &str) -> String {
-    let Some(ms) = item.date_ms() else {
-        return "unknown".to_string();
-    };
-    let Some(utc) = Utc.timestamp_millis_opt(ms).single() else {
-        return "unknown".to_string();
-    };
+    month_key(local_date(item, zone))
+}
 
+pub(crate) fn month_key(date: Option<(NaiveDateTime, DateSource)>) -> String {
+    match date {
+        Some((local, _)) => format!("{:04}-{:02}", local.year(), local.month()),
+        None => "unknown".to_owned(),
+    }
+}
+
+pub(crate) fn local_date(item: &Item, zone: &str) -> Option<(NaiveDateTime, DateSource)> {
+    let (ms, source) = item.date()?;
+    let utc = Utc.timestamp_millis_opt(ms).single()?;
     let zone = zone.trim();
-    let (year, month) = if let Some(offset) = parse_fixed_zone(zone) {
-        let local = utc.with_timezone(&offset);
-        (local.year(), local.month())
-    } else if let Ok(tz) = zone.parse::<Tz>() {
-        let local = utc.with_timezone(&tz);
-        (local.year(), local.month())
+    let local = if let Some(offset) = parse_fixed_zone(zone.strip_prefix("GMT").unwrap_or(zone)) {
+        utc.with_timezone(&offset).naive_local()
     } else {
-        return "unknown".to_string();
+        utc.with_timezone(&zone.parse::<Tz>().ok()?).naive_local()
     };
-
-    format!("{:04}-{:02}", year, month)
+    Some((local, source))
 }
 
 /// Orders the prefix of `items` needed for a deck of at most `limit` cards.
