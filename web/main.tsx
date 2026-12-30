@@ -200,7 +200,7 @@ function Root() {
       document.documentElement.classList.toggle("dark",next.dark);
       document.documentElement.classList.toggle("reduce",next.reduced);
       document.documentElement.style.fontSize=(16*next.font)+"px";
-      set(next);
+      set(prev=>({...next,preview:next.preview??prev?.preview??""}));
     };
     window.addEventListener("message",receive);
     window.nsh.postMessage("ready");

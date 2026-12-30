@@ -23,6 +23,8 @@ async function setup(t,{width=390,height=820,dark=false,font=1,reduced=true}={})
   if (process.env.SAMPLE_PNG) {
     const image="data:image/png;base64,"+readFileSync(process.env.SAMPLE_PNG).toString("base64")
     source.preview=async (_,index)=>index===0?image:null
+    const inspect=source.inspect
+    source.inspect=async (rev,index,n)=>index===0?JSON.stringify({kind:"image",data:image,pages:1}):inspect(rev,index,n)
   }
   let model
   const app=controller(source,m=>{

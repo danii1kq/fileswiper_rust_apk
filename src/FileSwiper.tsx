@@ -39,6 +39,7 @@ function Surface(p:{model:Model; app:ReturnType<typeof controller>}) {
       }
     } else void p.app.receive(command);
   }
+  let sentPreview="", sentReady=0;
   effect(()=>{
     if (!ready() || !web) return;
     const m=p.model;
@@ -46,11 +47,15 @@ function Surface(p:{model:Model; app:ReturnType<typeof controller>}) {
     // of the library and review list, and URIs never enter the web layer.
     const deck=m.page==="deck";
     const home=m.page==="months" || m.page==="options";
+    const preview=deck?m.preview:"";
+    const unchanged=sentReady===ready() && preview===sentPreview;
     web.postMessage(JSON.stringify({
-      ...m, groups:home?m.groups:[], preview:deck?m.preview:"",
+      ...m, groups:home?m.groups:[], preview:unchanged?undefined:preview,
       state:{...m.state,current:deck?m.state.current:null},
       dark:colorScheme()==="dark", reduced:reduceMotion(), font:fontScale(),
     }));
+    sentPreview=preview;
+    sentReady=ready();
   });
   return <If when={!failed()} else={
     <View class="flex-1 justify-center px-5 gap-4">

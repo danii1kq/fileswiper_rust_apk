@@ -34,6 +34,7 @@ const MAX_PDF_DIM: i32 = 900;
 const MAX_VIDEO_DIM: i32 = 720;
 const MAX_PREVIEW_JPEG_BYTES: usize = 256 * 1024;
 const VIEWER_DIM: i32 = 2048;
+const PHOTO_BYTES: usize = 3 * 1024 * 1024;
 const VIEWER_TEXT_BYTES: usize = 128 * 1024;
 
 const QUERY_SIG: &str = "(Landroid/net/Uri;[Ljava/lang/String;Ljava/lang/String;[Ljava/lang/String;Ljava/lang/String;)Landroid/database/Cursor;";
@@ -1186,7 +1187,7 @@ fn preview_inner<'local>(
     let mime = mime_type(env, &resolver, &uri);
     let kind = classify_preview(item, mime.as_deref());
     if let Some(page) = page {
-        // Only the explicit viewer decodes a larger frame or requests playback.
+        // The active card and full-screen viewer share the high-quality path.
         let (kind, data, pages, truncated) = match kind {
             PreviewKind::Image => (
                 "image",
@@ -1471,18 +1472,55 @@ fn preview_image<'local>(
             return None;
         }
     };
-    let bitmap =
-        decode_scaled_bitmap(env, &array, if viewer { VIEWER_DIM } else { MAX_IMAGE_DIM })?;
+    let (width, height) = bitmap_bounds(env, &array)?;
+    // Bypass recompression for normal, upright photos. Check the real bounds
+    // first so that a small compressed file cannot force a huge WebView decode.
+    let mime = match bytes.as_slice() {
+        [0xff, 0xd8, 0xff, ..] => Some("jpeg"),
+        [137, 80, 78, 71, 13, 10, 26, 10, ..] => Some("png"),
+        [
+            b'R',
+            b'I',
+            b'F',
+            b'F',
+            _,
+            _,
+            _,
+            _,
+            b'W',
+            b'E',
+            b'B',
+            b'P',
+            ..,
+        ] => Some("webp"),
+        _ => None,
+    };
+    if viewer
+        && bytes.len() <= PHOTO_BYTES
+        && width.max(height) <= 6144
+        && i64::from(width) * i64::from(height) <= 13_000_000
+        && let Some(mime) = mime
+        && exif_orientation(env, &array).unwrap_or(1) <= 1
+    {
+        return Some(format!(
+            "data:image/{mime};base64,{}",
+            base64::engine::general_purpose::STANDARD.encode(&bytes)
+        ));
+    }
+    drop(bytes);
+    let bitmap = decode_scaled_bitmap(
+        env,
+        &array,
+        width,
+        height,
+        if viewer { 4096 } else { MAX_IMAGE_DIM },
+    )?;
     let data = encode_bitmap(env, &bitmap, viewer);
     recycle_quiet(env, &bitmap);
     data
 }
 
-fn decode_scaled_bitmap<'local>(
-    env: &mut JNIEnv<'local>,
-    bytes: &JByteArray<'local>,
-    limit: i32,
-) -> Option<JObject<'local>> {
+fn bitmap_bounds(env: &mut JNIEnv<'_>, bytes: &JByteArray<'_>) -> Option<(i32, i32)> {
     let length = env.get_array_length(bytes).ok()?;
     if length <= 0 {
         return None;
@@ -1516,9 +1554,22 @@ fn decode_scaled_bitmap<'local>(
         return None;
     }
 
+    Some((width, height))
+}
+
+fn decode_scaled_bitmap<'local>(
+    env: &mut JNIEnv<'local>,
+    bytes: &JByteArray<'local>,
+    width: i32,
+    height: i32,
+    limit: i32,
+) -> Option<JObject<'local>> {
+    let length = env.get_array_length(bytes).ok()?;
     let max_side = width.max(height);
     let mut sample = 1i32;
-    while max_side / sample > limit {
+    while max_side / sample > limit
+        || i64::from(width / sample) * i64::from(height / sample) > 8_000_000
+    {
         let next = sample.saturating_mul(2);
         if next <= sample || next > (1 << 30) {
             sample = 1 << 30;
@@ -2021,11 +2072,11 @@ fn bitmap_to_data_uri(env: &mut JNIEnv<'_>, bitmap: &JObject<'_>) -> Option<Stri
 
 fn encode_bitmap(env: &mut JNIEnv<'_>, bitmap: &JObject<'_>, viewer: bool) -> Option<String> {
     let limit = if viewer {
-        1024 * 1024
+        PHOTO_BYTES
     } else {
         MAX_PREVIEW_JPEG_BYTES
     };
-    for quality in if viewer { [88, 65, 42] } else { [70, 45, 25] } {
+    for quality in if viewer { [95, 90, 80] } else { [70, 45, 25] } {
         let Some(bytes) = compress_bitmap(env, bitmap, quality) else {
             continue;
         };

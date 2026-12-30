@@ -1,4 +1,4 @@
-import { empty, families, orders, type Period, type Snapshot, type Source } from "./session";
+import { empty, families, orders, type Period, type Snapshot, type Source, type ViewerPage } from "./session";
 
 export type Page = "months" | "options" | "deck" | "inspect" | "review" | "confirm" | "result";
 export type Model = {
@@ -27,7 +27,17 @@ export function controller(source:Source, publish:(m:Model)=>void, announce:(tex
     const item=state.current, id=++previewId;
     if (page!=="deck" || !item || background) return;
     update({loadingPreview:true});
-    source.preview(state.rev,item.index).catch(()=>"").then(data=>{
+    const load=async()=>{
+      if (item.family==="photo") {
+        try {
+          const raw=await source.inspect(state.rev,item.index,0);
+          const image:ViewerPage|null=raw ? JSON.parse(raw) : null;
+          if (image?.kind==="image" && image.data.startsWith("data:image/")) return image.data;
+        } catch { /* Large or unsupported originals can still have a cached thumbnail. */ }
+      }
+      if (previewId===id) return source.preview(state.rev,item.index);
+    };
+    load().catch(()=>"").then(data=>{
       if (previewId===id) update({preview:data??"",loadingPreview:false});
     });
   }
@@ -50,6 +60,7 @@ export function controller(source:Source, publish:(m:Model)=>void, announce:(tex
   async function run(command:string|object, page:Page="months") {
     if (model.busy) return;
     const raw=typeof command==="string"?command:JSON.stringify(command);
+    ++previewId;
     update({busy:true,error:false,notice:""});
     try {
       const state:Snapshot=JSON.parse(await source.run(model.state.rev,raw));
