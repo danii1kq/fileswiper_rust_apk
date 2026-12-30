@@ -165,13 +165,9 @@ impl Review {
                 "unknown" => 2,
                 _ => 1,
             };
-            rank(a).cmp(&rank(b)).then_with(|| {
-                if self.sort == "newest" {
-                    b.cmp(a)
-                } else {
-                    a.cmp(b)
-                }
-            })
+            // The archive is always newest first. Only the files inside a
+            // selection follow the user's chosen order.
+            rank(a).cmp(&rank(b)).then_with(|| b.cmp(a))
         });
         result
             .into_iter()
@@ -520,6 +516,44 @@ mod tests {
         assert!(!review.load_device(true, false, false));
         assert!(review.load_device(true, true, false));
         assert!(!review.load_device(false, true, false));
+    }
+
+    #[test]
+    fn newest_month_opens_on_its_earliest_file_by_default() {
+        let mut r = Review::default();
+        let mut files = fixtures::scale(4);
+        for (item, stamp) in files.iter_mut().zip([
+            Some(1_735_776_000_000), // Jan 2
+            Some(1_735_689_600_000), // Jan 1
+            Some(1_735_689_599_000), // Dec 31
+            None,
+        ]) {
+            item.taken_ms = stamp;
+            item.modified_ms = stamp;
+            item.added_ms = None;
+        }
+        let first = files[1].name.clone();
+        r.replace(files, true, "UTC");
+        assert_eq!(r.sort, "oldest");
+        for mode in ["oldest", "newest", "shuffle", "name", "largest"] {
+            r.apply(
+                Command::Order {
+                    family: "all".into(),
+                    sort: mode.into(),
+                    period: "2025-01".into(),
+                },
+                "UTC",
+            )
+            .unwrap();
+            let periods = r.periods("UTC");
+            assert_eq!(
+                periods.iter().map(|g| &g["period"]).collect::<Vec<_>>(),
+                ["", "2025-01", "2024-12", "unknown"]
+            );
+            if mode == "oldest" {
+                assert_eq!(r.view("UTC")["current"]["name"], first);
+            }
+        }
     }
 
     #[test]
