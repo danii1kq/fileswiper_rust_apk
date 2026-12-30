@@ -8,6 +8,16 @@ use serde_json::{Value, json};
 use std::{collections::BTreeMap, sync::Arc};
 
 const BATCH: usize = 100;
+const TYPES: [&str; 4] = ["photo", "video", "audio", "document"];
+
+fn valid_filter(filter: &str) -> bool {
+    if filter == "all" {
+        return true;
+    }
+    // One canonical key per combination, including for the persisted undo stack.
+    let mut remaining = TYPES.iter();
+    filter.split(',').all(|kind| remaining.any(|t| *t == kind)) && filter != TYPES.join(",")
+}
 
 #[derive(Deserialize)]
 #[serde(tag = "action", rename_all = "camelCase")]
@@ -41,6 +51,8 @@ pub struct Review {
     log: Ledger,
     family: String,
     sort: String,
+    order_initialized: bool,
+    shuffle_seed: Option<u64>,
     period: String,
     pending: Vec<String>,
     #[serde(skip)]
@@ -73,9 +85,10 @@ impl Review {
         self.interrupted = !self.pending.is_empty();
         // Recovery only reconciles visible versions. It never repeats writes.
         self.pending.clear();
-        if self.sort.is_empty() {
-            self.sort = "largest".into();
+        if self.sort.is_empty() || (!self.order_initialized && self.sort == "largest") {
+            self.sort = "oldest".into();
         }
+        self.order_initialized = true;
         if self.family.is_empty() {
             self.family = "all".into();
         }
@@ -86,7 +99,17 @@ impl Review {
             self.items = files.clone();
         }
         let count = files.len();
-        order(&mut files, &self.sort, 0, count);
+        if self.sort == "shuffle" {
+            // MediaStore can return the same rows in a different order on resume.
+            files.sort_unstable_by(|a, b| a.id.cmp(&b.id));
+            self.shuffle_seed.get_or_insert_with(rand::random);
+        }
+        order(
+            &mut files,
+            &self.sort,
+            self.shuffle_seed.unwrap_or_default(),
+            count,
+        );
         self.positions = Arc::new(
             files
                 .iter()
@@ -113,7 +136,7 @@ impl Review {
         let mut groups = BTreeMap::<String, Summary>::new();
         for (key, index) in self.positions.iter() {
             let item = &self.catalogue[*index];
-            if self.family != "all" && self.family != item.family {
+            if !self.matches_type(item) {
                 continue;
             }
             let done = self.log.decisions.contains_key(key);
@@ -142,7 +165,13 @@ impl Review {
                 "unknown" => 2,
                 _ => 1,
             };
-            rank(a).cmp(&rank(b)).then_with(|| b.cmp(a))
+            rank(a).cmp(&rank(b)).then_with(|| {
+                if self.sort == "newest" {
+                    b.cmp(a)
+                } else {
+                    a.cmp(b)
+                }
+            })
         });
         result
             .into_iter()
@@ -156,9 +185,12 @@ impl Review {
             .collect()
     }
 
+    fn matches_type(&self, item: &Item) -> bool {
+        self.family == "all" || self.family.split(',').any(|t| t == item.family)
+    }
+
     fn includes(&self, item: &Item, zone: &str) -> bool {
-        (self.family == "all" || item.family == self.family)
-            && (self.period.is_empty() || month(item, zone) == self.period)
+        self.matches_type(item) && (self.period.is_empty() || month(item, zone) == self.period)
     }
 
     fn select(&mut self, zone: &str) {
@@ -203,7 +235,11 @@ impl Review {
             .filter(|key| !self.log.decisions.contains_key(key))
             .take(BATCH)
             .collect();
-        if !queue.is_empty() {
+        if !queue.is_empty()
+            && let Some(book) = self.log.books.get_mut(&active)
+        {
+            book.refill(queue, BATCH);
+        } else if !queue.is_empty() {
             self.log
                 .books
                 .insert(active, Book::new(self.revision, zone.into(), queue));
@@ -254,10 +290,11 @@ impl Review {
                 sort,
                 period,
             } => {
-                if !matches!(
-                    family.as_str(),
-                    "all" | "photo" | "video" | "audio" | "document"
-                ) || !matches!(sort.as_str(), "largest" | "newest" | "oldest" | "name")
+                if !valid_filter(&family)
+                    || !matches!(
+                        sort.as_str(),
+                        "largest" | "newest" | "oldest" | "name" | "shuffle"
+                    )
                     || (!period.is_empty()
                         && period != "unknown"
                         && (period.len() != 7
@@ -272,6 +309,7 @@ impl Review {
                 self.family = family;
                 self.period = period;
                 if self.sort != sort {
+                    self.shuffle_seed = None;
                     self.sort = sort;
                     self.replace(self.catalogue.as_ref().clone(), self.device, zone);
                 } else {
@@ -290,7 +328,12 @@ impl Review {
                 self.log.decisions = decisions;
                 self.log.books.clear();
                 self.log.edit = None;
-                self.select(zone);
+                if self.sort == "shuffle" {
+                    self.shuffle_seed = None;
+                    self.replace(self.catalogue.as_ref().clone(), self.device, zone);
+                } else {
+                    self.select(zone);
+                }
             }
             Command::Confirm { indices } => {
                 // Match the complete list in the same order as the reviewed screen.
@@ -404,6 +447,69 @@ mod tests {
     }
 
     #[test]
+    fn shuffled_filter_resumes_and_shares_month_progress() {
+        let mut r = library(260);
+        assert_eq!(r.sort, "oldest");
+        assert!(
+            r.catalogue
+                .windows(2)
+                .all(|w| w[0].date_ms() <= w[1].date_ms())
+        );
+        let select = |r: &mut Review, family: &str, period: &str| {
+            r.apply(
+                Command::Order {
+                    family: family.into(),
+                    sort: "shuffle".into(),
+                    period: period.into(),
+                },
+                "UTC",
+            )
+        };
+        for bad in ["", "audio,audio", "photo,all", "photo,x", "video,photo"] {
+            assert!(select(&mut r, bad, "").is_err());
+        }
+        select(&mut r, "photo,video", "").unwrap();
+        assert_eq!(r.total, 130);
+        let mut rows = r.catalogue.as_ref().clone();
+        rows.reverse();
+        let mut resumed: Review =
+            serde_json::from_str(&serde_json::to_string(&r).unwrap()).unwrap();
+        resumed.replace(rows, true, "UTC");
+        assert_eq!(resumed.catalogue, r.catalogue);
+        let mut visited = std::collections::HashSet::new();
+        for n in 1..=130 {
+            let i = r.view("UTC")["current"]["index"].as_u64().unwrap() as usize;
+            assert!(matches!(r.catalogue[i].family.as_str(), "photo" | "video"));
+            assert!(visited.insert(i));
+            let keep = Command::Decide {
+                index: i,
+                verdict: Verdict::Keep,
+            };
+            r.apply(keep, "UTC").unwrap();
+            if n == BATCH {
+                r.apply(Command::Undo, "UTC").unwrap();
+                assert_eq!(r.done, n - 1);
+                mark(&mut r, i);
+            }
+        }
+        let groups = r.periods("UTC");
+        assert!(groups.iter().all(|g| g["count"] == g["done"]));
+        let month = groups[1]["period"].as_str().unwrap();
+        select(&mut r, "photo", month).unwrap();
+        let before = r.total;
+        let seed = r.shuffle_seed;
+        r.apply(Command::Restart, "UTC").unwrap();
+        assert_ne!(seed, r.shuffle_seed);
+        assert_eq!(r.total, before);
+        assert_eq!(r.marks().len(), 1);
+        let i = r.view("UTC")["current"]["index"].as_u64().unwrap() as usize;
+        assert_eq!(r.catalogue[i].family, "photo");
+        assert_eq!(super::month(&r.catalogue[i], "UTC"), month);
+        select(&mut r, "photo,video", "").unwrap();
+        assert!(r.done >= 130 - before && r.done < 130);
+    }
+
+    #[test]
     fn external_navigation_keeps_the_manual_scope_until_explicitly_switched() {
         let mut review = library(1);
         assert!(review.load_device(true, false, false));
@@ -425,13 +531,15 @@ mod tests {
             f.added_ms = None;
             f.modified_ms = None;
             f.taken_ms = [
-                Some(1735689600000),
+                Some(1735689600001),
                 Some(1735689600000),
                 Some(1733011200000),
                 None,
             ][i];
             f.size = [Some(40), Some(30), Some(20), None][i];
         }
+        r.sort = "newest".into();
+        r.log.books.clear();
         r.replace(files, true, "UTC");
         let groups = r.periods("UTC");
         assert_eq!(
@@ -446,7 +554,7 @@ mod tests {
             r.apply(
                 Command::Order {
                     family: "photo".into(),
-                    sort: "largest".into(),
+                    sort: "newest".into(),
                     period: period.into(),
                 },
                 "UTC",

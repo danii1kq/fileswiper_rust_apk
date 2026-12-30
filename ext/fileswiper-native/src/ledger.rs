@@ -47,6 +47,18 @@ impl Book {
         self.queue.get(self.cursor).map(String::as_str)
     }
 
+    // Keep the previous batch available for undo without growing the saved queue.
+    pub fn refill(&mut self, next: Vec<String>, history: usize) {
+        let drop = self.cursor.saturating_sub(history);
+        self.queue.drain(..drop);
+        self.cursor -= drop;
+        self.changes.retain(|change| change.position >= drop);
+        for change in &mut self.changes {
+            change.position -= drop;
+        }
+        self.queue.extend(next);
+    }
+
     pub fn can_undo(&self, decisions: &BTreeMap<String, Decision>) -> bool {
         self.changes.last().is_some_and(|last| {
             decisions
