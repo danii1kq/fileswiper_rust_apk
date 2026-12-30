@@ -5,8 +5,10 @@ import { controller, initial, type Command, type Model } from "./controller";
 import { location, size, totalSize, type Source } from "./session";
 import { Action, Heading, Note, Title } from "./ui/controls";
 import { Viewer } from "./ui/viewer";
+import { InlinePlayer } from "./ui/InlinePlayer";
+import { windowSize } from "nsh";
 
-function Surface(p:{model:Model; app:ReturnType<typeof controller>}) {
+function Surface(p:{model:Model; app:ReturnType<typeof controller>; source:Source}) {
   let web:{postMessage(data:string):void}|undefined;
   const ready=signal(0), failed=signal(false);
   const waiting=new Map<string,Command>();
@@ -57,6 +59,8 @@ function Surface(p:{model:Model; app:ReturnType<typeof controller>}) {
     sentPreview=preview;
     sentReady=ready();
   });
+  const wide=()=>p.model.playing && windowSize().width>windowSize().height;
+  const act=(action:string)=>void p.app.receive({action,index:p.model.state.current?.index,rev:p.model.state.rev});
   return <If when={!failed()} else={
     <View class="flex-1 justify-center px-5 gap-4">
       <Title text="Не удалось открыть интерфейс"/>
@@ -64,9 +68,18 @@ function Surface(p:{model:Model; app:ReturnType<typeof controller>}) {
       <Action label="Повторить" tone="primary" press={()=>{ready.set(0); failed.set(false);}}/>
     </View>
   }>
-    <WebView ref={node=>{web=node;}} class="flex-1" html={html} allowNavigation={[]} incognito
-      onError={()=>failed.set(true)}
-      onMessage={event=>message(event.data)}/>
+    <View class={wide()?"flex-1 flex-row":"flex-1"}>
+      <If when={p.model.playing?p.model.state.current:null}>{file=>
+        <InlinePlayer source={p.source} item={file()} rev={p.model.state.rev}
+          position={`${p.model.state.cursor+1} из ${p.model.state.total}`}
+          close={p.app.back} inspect={()=>act("inspect")} decide={act}/>
+      }</If>
+      <View style={p.model.playing?(wide()?{width:windowSize().width*.45}:{height:155+Math.max(0,fontScale()-1)*60}):{flex:1}}>
+        <WebView ref={node=>{web=node;}} class="flex-1" html={html} allowNavigation={[]} incognito
+          onError={()=>failed.set(true)}
+          onMessage={event=>message(event.data)}/>
+      </View>
+    </View>
   </If>;
 }
 
@@ -82,7 +95,7 @@ export function FileSwiper(p:{library:Source}) {
   const state=()=>model().state;
   return <View class="flex-1 bg-background pt-[env(safe-area-inset-top)] pb-[env(safe-area-inset-bottom)] pl-[env(safe-area-inset-left)] pr-[env(safe-area-inset-right)]">
     <If when={lifecycle()==="active"}>
-      <If when={native()} else={<Surface model={model()} app={app}/>}>
+      <If when={native()} else={<Surface model={model()} app={app} source={p.library}/>}>
         <View class="flex-1 px-4">
           <If when={model().notice}><Note text={model().notice}/></If>
           <If when={model().page==="inspect" ? state().current : null}>{item=>

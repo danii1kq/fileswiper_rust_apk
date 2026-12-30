@@ -236,7 +236,7 @@ function Root() {
           <Button rounded onClick={()=>send("load")}>Обновить</Button><Button clear onClick={()=>send("pick")}>Выбрать вручную</Button></section>:
           !s.count && !s.device && !s.rev && m.busy?<div className="empty"><Preloader/>Проверяем файлы…</div>:
           !s.count && !s.device?<Access {...props}/>:home?<Library {...props}/>:page==="deck"?
-          <section className="column enter"><Header {...props}/><Deck {...props}/></section>:
+          <section className={m.playing?"column player-rail":"column enter"}>{!m.playing && <Header {...props}/>}<Deck {...props}/></section>:
           page==="review"?<Review {...props}/>:page==="result"?
           <section className="empty enter"><Check size={48}/><h1>В корзине: {s.confirmed??0}</h1>
             {!!s.failed && <p>Без подтверждения: {s.failed}. Проверьте доступ.</p>}

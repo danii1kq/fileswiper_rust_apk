@@ -3,6 +3,7 @@ import { Button, Preloader, Progressbar } from "konsta/react";
 import { AudioLines, Check, Clapperboard, Expand, FileText, FolderOpen, Image, SkipForward, Trash2, Undo2 } from "lucide-react";
 import { families, location, size, swipe, type Verdict } from "../src/session";
 import type { Screen, Send } from "./main";
+import { Play } from "lucide-react";
 
 type Props={m:Screen; send:Send};
 const types={photo:Image,video:Clapperboard,audio:AudioLines,document:FileText};
@@ -17,6 +18,7 @@ function Card({m,send,undo,hold}:Props & {undo:boolean;hold:(ms:number)=>void}) 
   const [exiting,setExiting]=useState(false);
   const [hint,setHint]=useState<Verdict|null>(null);
   const left=item.canMark?"mark":"skip";
+  const media=item.family==="audio" || item.family==="video";
   const action=(name:string)=>send(name,{index:item.index});
 
   function settle() {
@@ -77,11 +79,11 @@ function Card({m,send,undo,hold}:Props & {undo:boolean;hold:(ms:number)=>void}) 
   }
   return <div className={restored.current?"deck restored":"deck"}>
     <div className="stage" data-action={hint}>
-      <button className="preview" ref={stage} aria-label={"Просмотреть: "+item.name}
+      <button className="preview" ref={stage} aria-label={(media?"Воспроизвести: ":"Просмотреть: ")+item.name}
         onPointerDown={down} onPointerMove={e=>move(e)} onPointerUp={e=>move(e,true)}
         onPointerCancel={settle} onLostPointerCapture={e=>{if(start.current?.id===e.pointerId)settle();}}
         onContextMenu={e=>e.preventDefault()}
-        onClick={e=>{if(!m.busy && !locked.current && (!moved.current || !e.detail)) action("inspect");}}>
+        onClick={e=>{if(!m.busy && !locked.current && (!moved.current || !e.detail)) action(media?"play":"inspect");}}>
         {m.preview.startsWith("data:image/")?<>
           <img draggable={false} className="ambient" alt="" src={m.preview}/>
           <img draggable={false} alt="" src={m.preview}/>
@@ -90,7 +92,7 @@ function Card({m,send,undo,hold}:Props & {undo:boolean;hold:(ms:number)=>void}) 
           m.loadingPreview?<Preloader/>:<span className="placeholder"><Icon size={68} strokeWidth={1.4}/>
             {item.name.includes(".")?item.name.split(".").pop()!.slice(0,10).toUpperCase():families[item.family]}
           </span>}
-        <span className="zoom"><Expand size={18}/></span>
+        {media?<span className="play"><Play size={30} fill="currentColor"/></span>:<span className="zoom"><Expand size={18}/></span>}
       </button>
       {hint && <span className="hint">{hint==="mark"?"К удалению":labels[hint]}</span>}
     </div>

@@ -3,14 +3,14 @@ import { empty, validFilter, orders, type Period, type Snapshot, type Source, ty
 export type Page = "months" | "options" | "deck" | "inspect" | "review" | "confirm" | "result";
 export type Model = {
   page:Page; state:Snapshot; groups:Period[]; busy:boolean; notice:string;
-  error:boolean; preview:string; loadingPreview:boolean;
+  error:boolean; preview:string; loadingPreview:boolean; playing:boolean;
 };
 export type Command = {
   action:string; rev:number; index?:number; family?:string; sort?:string; period?:string;
 };
 
 export const initial:Model = {
-  page:"months", state:empty, groups:[], busy:true, notice:"", error:false, preview:"", loadingPreview:false,
+  page:"months", state:empty, groups:[], busy:true, notice:"", error:false, preview:"", loadingPreview:false, playing:false,
 };
 
 // Lives in NSH. The embedded page can request UI actions, never a raw library
@@ -44,13 +44,14 @@ export function controller(source:Source, publish:(m:Model)=>void, announce:(tex
   function go(page:Page) {
     if (model.busy) return;
     if (page==="review" && model.page!=="confirm") fromTray=model.page;
-    update({page,notice:"",preview:"",loadingPreview:false});
+    update({page,notice:"",preview:"",loadingPreview:false,playing:false});
     if (page==="months") void periods();
     preview();
   }
   function back() {
     const {page,busy,error}=model;
     if (busy) return true;
+    if (model.playing) { go("deck"); return true; }
     if (error) { void run("load"); return true; }
     if (page==="months") return false;
     go(page==="confirm"?"review":page==="review"?fromTray:page==="inspect"?"deck":"months");
@@ -61,7 +62,7 @@ export function controller(source:Source, publish:(m:Model)=>void, announce:(tex
     if (model.busy) return;
     const raw=typeof command==="string"?command:JSON.stringify(command);
     ++previewId;
-    update({busy:true,error:false,notice:""});
+    update({busy:true,error:false,notice:"",playing:false});
     try {
       const state:Snapshot=JSON.parse(await source.run(model.state.rev,raw));
       if (!state.device && !state.count) page="months";
@@ -100,6 +101,17 @@ export function controller(source:Source, publish:(m:Model)=>void, announce:(tex
   function folder() {
     if (model.state.current) return run("folder:"+model.state.current.index,model.page);
   }
+  async function playManual(rev:number,index:number) {
+    update({busy:true,notice:""});
+    try {
+      if (!await source.playSelected(rev,index)) throw Error("unsupported");
+    } catch {
+      update({notice:"Не удалось запустить плеер. Откройте файл через меню просмотра."});
+    } finally {
+      update({busy:false});
+      if (reload && !background) resume();
+    }
+  }
   function resume() {
     background=false;
     if (model.busy) { reload=true; return; }
@@ -132,6 +144,11 @@ export function controller(source:Source, publish:(m:Model)=>void, announce:(tex
     if (c.action==="undo" && state.canUndo) return run({action:"undo"},"deck");
     const item=state.current;
     if (!item || item.index!==c.index) return;
+    if (c.action==="play" && (item.family==="audio" || item.family==="video")) {
+      if (!state.device) return playManual(state.rev,item.index);
+      ++previewId;
+      return update({playing:true,loadingPreview:false,preview:"",notice:""});
+    }
     if (c.action==="inspect") return go("inspect");
     if (c.action==="folder") return folder();
     if (c.action==="keep" || c.action==="skip" || (c.action==="mark" && item.canMark && state.marks.length<100))

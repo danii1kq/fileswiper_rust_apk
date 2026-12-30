@@ -17,9 +17,9 @@ test("размеры и пороги свайпа",()=>{
   expect(swipe(180,0,390)).toBe("keep");
 });
 
-async function session(source:Source=fixture()) {
+async function session(source:Source=fixture(),observe?:(next:Model)=>void) {
   let model:Model=initial;
-  const host=controller(source,next=>{model=next},()=>{});
+  const host=controller(source,next=>{model=next;observe?.(next);},()=>{});
   await host.resume();
   return {host,view:()=>model,send:(action:string,index?:number)=>host.receive({action,index,rev:model.state.rev,period:""})};
 }
@@ -64,6 +64,43 @@ test("только нативное подтверждение отправля�
   await host.confirm();
   expect(view().state.confirmed).toBe(2);
   expect(view().page).toBe("result");
+});
+
+test("в карточке открывается только оригинал текущего фото",async()=>{
+  const source=fixture();
+  source.preview=async()=>"data:image/jpeg;base64,thumbnail";
+  let finish!:()=>void;
+  const loaded=new Promise<void>(resolve=>{finish=resolve;});
+  const {send,view}=await session(source,m=>{if(m.preview)finish();});
+  await send("open");
+  await loaded;
+  expect(view().preview.startsWith("data:image/png")).toBe(true);
+  await send("play",0);
+  expect(view().playing).toBe(false);
+  await send("keep",0);
+  await send("play",0);
+  expect(view().playing).toBe(false);
+  await send("play",1);
+  expect(view().playing).toBe(true);
+  await send("keep",1);
+  expect(view().playing).toBe(false);
+});
+
+test("плеер аудио закрывается при возврате из фона",async()=>{
+  const source=fixture(), run=source.run;
+  source.run=async(rev,cmd)=>{
+    const state=JSON.parse(await run(rev,cmd));
+    state.current.family="audio";
+    return JSON.stringify(state);
+  };
+  const {send,host,view}=await session(source);
+  await send("open");
+  await send("play",0);
+  expect(view().playing).toBe(true);
+  host.pause();
+  await host.resume();
+  expect(view().playing).toBe(false);
+  expect(view().state.cursor).toBe(0);
 });
 
 test("проводник и просмотр сохраняют текущий файл, в фоне команды блокируются",async()=>{
@@ -115,6 +152,20 @@ test("воспроизведение по нажатию",async()=>{
   await app.waitFor("Воспроизвести видео");
   await app.press("Воспроизвести видео");
   await app.waitFor("Коснитесь плеера для управления");
+});
+test("управление плеером на узком экране",async()=>{
+  const app=await open("./src/test/ViewerApp.tsx",{width:320,height:450,fontScale:1.3});
+  await app.press("Плеер");
+  await app.waitFor("Пауза");
+  for (const label of ["Пауза","Назад на 10 секунд","Вперёд на 10 секунд","Закрыть плеер"]) {
+    const button=app.layout("label:"+label);
+    expect(button?.clipped).toBe(false);
+    expect((button?.height??0)>=48).toBe(true);
+  }
+  await app.press("Пауза");
+  await app.waitFor("Продолжить");
+  await app.press("Продолжить");
+  await app.waitFor("Пауза");
 });
 test("страницы PDF",async()=>{
   const app=await viewer("PDF");

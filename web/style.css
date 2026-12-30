@@ -159,6 +159,12 @@ small,.secondary {font-size:.875rem;}
 .placeholder {display:grid;place-items:center;gap:16px;font-size:1.4rem;}
 .zoom,.hint {position:absolute;border-radius:28px;padding:10px;top:12px;}
 .zoom {right:12px;background:#0008;color:white;}
+.play {position:absolute;display:grid;place-items:center;padding-left:4px;width:72px;height:72px;border-radius:50%;background:var(--punch);color:var(--black);box-shadow:0 6px 24px #0003;}
+.preview:has(.play) .placeholder {transform:translateY(-104px);}
+.player-rail .stage,.player-rail .position {display:none;}
+.player-rail .deck {padding:0 14px 8px;display:block;overflow:auto;}
+.player-rail .rail {width:100%;height:100%;align-content:safe center;}
+.player-rail .metadata b {font-size:1rem;}
 .hint {pointer-events:none;top:42%;background:inherit;font-size:.93rem;font-weight:500;animation:pop 140ms var(--ease);}
 .stage[data-action=keep] .hint {left:8px;}
 .stage:not([data-action=keep]) .hint {right:8px;}
