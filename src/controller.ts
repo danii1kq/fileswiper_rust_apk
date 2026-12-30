@@ -3,14 +3,14 @@ import { empty, validFilter, orders, type Period, type Snapshot, type Source, ty
 export type Page = "months" | "options" | "deck" | "inspect" | "review" | "confirm" | "result";
 export type Model = {
   page:Page; state:Snapshot; groups:Period[]; busy:boolean; notice:string;
-  error:boolean; preview:string; loadingPreview:boolean; playing:boolean;
+  error:boolean; preview:string; nextPreview:string; loadingPreview:boolean; playing:boolean;
 };
 export type Command = {
   action:string; rev:number; index?:number; family?:string; sort?:string; period?:string;
 };
 
 export const initial:Model = {
-  page:"months", state:empty, groups:[], busy:true, notice:"", error:false, preview:"", loadingPreview:false, playing:false,
+  page:"months", state:empty, groups:[], busy:true, notice:"", error:false, preview:"", nextPreview:"", loadingPreview:false, playing:false,
 };
 
 // Lives in NSH. The embedded page can request UI actions, never a raw library
@@ -26,7 +26,8 @@ export function controller(source:Source, publish:(m:Model)=>void, announce:(tex
     const {page,state}=model;
     const item=state.current, id=++previewId;
     if (page!=="deck" || !item || background) return;
-    update({loadingPreview:true});
+    const cached=model.preview;
+    update({loadingPreview:!cached});
     const load=async()=>{
       if (item.family==="photo") {
         try {
@@ -35,16 +36,22 @@ export function controller(source:Source, publish:(m:Model)=>void, announce:(tex
           if (image?.kind==="image" && image.data.startsWith("data:image/")) return image.data;
         } catch { /* Large or unsupported originals can still have a cached thumbnail. */ }
       }
+      if (cached) return cached;
       if (previewId===id) return source.preview(state.rev,item.index);
     };
-    load().catch(()=>"").then(data=>{
-      if (previewId===id) update({preview:data??"",loadingPreview:false});
+    load().catch(()=>"").then(async data=>{
+      if (previewId!==id) return;
+      update({preview:data??"",loadingPreview:false});
+      // One bounded thumbnail, after the active file. Never inspect a second original.
+      if (state.next===null || (state.nextFamily!=="photo" && state.nextFamily!=="video")) return;
+      const next=await source.preview(state.rev,state.next).catch(()=>"");
+      if (previewId===id && next?.startsWith("data:image/")) update({nextPreview:next});
     });
   }
   function go(page:Page) {
     if (model.busy) return;
     if (page==="review" && model.page!=="confirm") fromTray=model.page;
-    update({page,notice:"",preview:"",loadingPreview:false,playing:false});
+    update({page,notice:"",preview:"",nextPreview:"",loadingPreview:false,playing:false});
     if (page==="months") void periods();
     preview();
   }
@@ -72,7 +79,9 @@ export function controller(source:Source, publish:(m:Model)=>void, announce:(tex
       let notice="";
       if (command==="request" && !state.device) notice="Доступ не выдан. Разрешите его в настройках Android.";
       if (state.interrupted) notice="Проверьте список. Прерванная операция не повторялась.";
-      update({state,page,notice,preview:"",loadingPreview:false});
+      const advance=page==="deck" && typeof command==="object" && "verdict" in command
+        && state.current?.index===model.state.next;
+      update({state,page,notice,preview:advance?model.nextPreview:"",nextPreview:"",loadingPreview:false});
       if (page==="months" || page==="options") await periods();
       if (state.confirmed!==undefined) announce(`В корзине: ${state.confirmed}. Без подтверждения: ${state.failed}.`);
       if (typeof command==="object" && "verdict" in command)
@@ -147,7 +156,7 @@ export function controller(source:Source, publish:(m:Model)=>void, announce:(tex
     if (c.action==="play" && (item.family==="audio" || item.family==="video")) {
       if (!state.device) return playManual(state.rev,item.index);
       ++previewId;
-      return update({playing:true,loadingPreview:false,preview:"",notice:""});
+      return update({playing:true,loadingPreview:false,notice:""});
     }
     if (c.action==="inspect") return go("inspect");
     if (c.action==="folder") return folder();

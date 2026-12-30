@@ -86,6 +86,25 @@ test("в карточке открывается только оригинал �
   expect(view().playing).toBe(false);
 });
 
+test("под следующую карточку загружается одна миниатюра",async()=>{
+  const source=fixture();
+  let reads=0;
+  source.preview=async(_,index)=>{
+    reads++;
+    return "data:image/jpeg;base64,"+index;
+  };
+  let finish!:()=>void;
+  const loaded=new Promise<void>(resolve=>{finish=resolve;});
+  const {send,view}=await session(source,m=>{if(m.nextPreview)finish();});
+  await send("open");
+  await loaded;
+  expect(view().nextPreview).toBe("data:image/jpeg;base64,1");
+  await send("keep",0);
+  expect(view().preview).toBe("data:image/jpeg;base64,1");
+  expect(view().nextPreview).toBe("");
+  expect(reads).toBe(1);
+});
+
 test("плеер аудио закрывается при возврате из фона",async()=>{
   const source=fixture(), run=source.run;
   source.run=async(rev,cmd)=>{

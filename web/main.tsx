@@ -215,7 +215,7 @@ function Root() {
       document.documentElement.classList.toggle("dark",next.dark);
       document.documentElement.classList.toggle("reduce",next.reduced);
       document.documentElement.style.fontSize=(16*next.font)+"px";
-      set(prev=>({...next,preview:next.preview??prev?.preview??""}));
+      set(prev=>({...next,preview:next.preview??prev?.preview??"",nextPreview:next.nextPreview??prev?.nextPreview??""}));
     };
     window.addEventListener("message",receive);
     window.nsh.postMessage("ready");

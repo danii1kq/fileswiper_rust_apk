@@ -33,7 +33,8 @@ async function setup(t,{width=390,height=820,dark=false,font=1,reduced=true,scre
   }
   if (process.env.SAMPLE_PNG) {
     const image="data:image/png;base64,"+readFileSync(process.env.SAMPLE_PNG).toString("base64")
-    source.preview=async (_,index)=>index===0?image:null
+    const second=process.env.NEXT_SAMPLE?"data:image/jpeg;base64,"+readFileSync(process.env.NEXT_SAMPLE).toString("base64"):null
+    source.preview=async (_,index)=>index===0?image:index===1?second:null
     const inspect=source.inspect
     source.inspect=async (rev,index,n)=>index===0?JSON.stringify({kind:"image",data:image,pages:1}):inspect(rev,index,n)
   }
@@ -77,6 +78,49 @@ test("Screenshot names never push decision buttons off screen",async t=>{
   await click("Отменить шаг")
   await click("Убрать")
   await click("К удалению: 1")
+})
+test("Buttons immediately fly left and right, undo returns from that side",async t=>{
+  const {page,click,see,model}=await setup(t,{reduced:false})
+  await click(/^Январь/)
+  await see("1 января 2026")
+  await see("08:42:17")
+  for(const [label,side,verdict] of [["Убрать",-1,"mark"],["Оставить",1,"keep"]]) {
+    const path=await page.getByRole("button",{name:label,exact:true}).evaluate(button=>{
+      button.click()
+      const motion=document.querySelector(".preview").getAnimations().find(a=>a.effect.getKeyframes().at(-1).transform)
+      const frames=motion.effect.getKeyframes()
+      return {x:new DOMMatrix(frames.at(-1).transform).m41,duration:motion.effect.getTiming().duration}
+    })
+    assert.ok(path.x*side>390)
+    assert.ok(path.duration>=110 && path.duration<=180)
+    await see("15 января 2026")
+    await see("17:30:06")
+    assert.equal(model().state.marks.length,side<0?1:0)
+    await click("Отменить шаг")
+    await see("Первый.jpg")
+    assert.equal(await page.locator(".deck").getAttribute("data-undo"),verdict)
+    await page.locator(".front").evaluate(el=>Promise.all(el.getAnimations().map(a=>a.finished)))
+  }
+})
+test("Drag exposes the next card, shows direction and can be reversed before release",async t=>{
+  const {page,click,see,model,shot}=await setup(t,{reduced:false,dark:true})
+  await click(/^Январь/)
+  await see("Первый.jpg")
+  if(process.env.NEXT_SAMPLE) await page.locator(".behind img.original").waitFor()
+  await page.mouse.move(195,340)
+  await page.mouse.down()
+  await page.mouse.move(74,355,{steps:10})
+  await page.locator('.deck[data-ready="mark"]').waitFor()
+  await shot("swipe-left")
+  await page.mouse.move(306,335,{steps:14})
+  await page.locator('.deck[data-ready="keep"]').waitFor()
+  await shot("swipe-right")
+  await page.mouse.move(199,340,{steps:12})
+  await page.mouse.up()
+  await page.locator(".deck:not([data-ready])").waitFor()
+  assert.equal(model().state.cursor,0)
+  assert.equal(model().state.marks.length,0)
+  assert.equal(model().page,"deck")
 })
 test("Month selection, swipe threshold, undo, folder, native viewer, progress",async t=>{
   const {page,app,click,see,model,shot}=await setup(t,{reduced:false})
@@ -234,6 +278,7 @@ test("Read-only card, folder unavailable and completion",async t=>{
   await see("Всё просмотрено")
   await click("Выбрать другой месяц")
   await click(/^Без даты/)
+  await see("Без даты")
   await click("Показать в папке")
   await see("Не удалось открыть папку. Проверьте доступ к файлу и наличие проводника.")
   await click("Оставить")
