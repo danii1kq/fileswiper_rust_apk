@@ -3,6 +3,8 @@ import { empty, includesType, type FileRow, type Snapshot, type Source } from ".
 export function fixture(): Source {
 const rows:FileRow[]=["Первый.jpg","Второй.mp4","Третий.pdf","Заметка.txt","Архив.zip"].map((name,index)=>({
   name,index,album:"Камера",family:index===0?"photo":index===1?"video":"document",
+  date:index===4?null:{local:["2026-01-01T08:42:17","2026-01-15T17:30:06","2025-12-03T12:00:05","2025-11-24T00:00:00"][index],
+    source:index<2?"taken":index===2?"modified":"added"},
   month:["2026-01","2026-01","2025-12","2025-11","unknown"][index],size:String(20000000-index*2000000),canMark:index!==2,
 }));
 let queue=rows;
@@ -42,11 +44,13 @@ return {
         if (cmd.index!==view.current?.index) throw Error("wrong card");
         if (cmd.verdict==="mark") next.marks=[...view.marks,rows[cmd.index]];
         next.current=queue[++next.cursor] ?? null;
+        next.undoVerdict=cmd.verdict;
         next.canUndo=true;
         break;
       case "undo":
         next.current=queue[--next.cursor];
         next.canUndo=next.cursor>0;
+        next.undoVerdict=next.canUndo?(next.marks.includes(queue[next.cursor-1])?"mark":"keep"):null;
         next.marks=next.marks.filter(r=>r.index!==next.current?.index);
         break;
       case "keep": next.marks=next.marks.filter(r=>r.index!==cmd.index); break;
@@ -63,6 +67,7 @@ return {
           next.total=queue.length;
           next.cursor=0;
           next.canUndo=false;
+          next.undoVerdict=null;
           next.current=queue[0] ?? null;
         }
         next.period=cmd.period;
@@ -72,6 +77,7 @@ return {
       default: throw Error("unexpected");
     }
     next.next=queue[next.cursor+1]?.index ?? null;
+    next.nextFamily=queue[next.cursor+1]?.family ?? null;
     view=next;
     return JSON.stringify(next);
   },

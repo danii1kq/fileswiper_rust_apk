@@ -1,5 +1,5 @@
 import { Image, reduceMotion, resource, Scroll, signal, Text, Video, View, type ScrollRef } from "nsh";
-import { type FileRow, type Source, type ViewerPage, location, size } from "../session";
+import { type FileRow, type Source, type ViewerPage, fileDate, fileInfo } from "../session";
 import { Action, duration, enterPage, Icon, motion, Note, Title } from "./controls";
 
 function Picture(p:{data:string; name:string}) {
@@ -61,11 +61,12 @@ export function Viewer(p:{
       <Action compact icon="back" label="Назад" press={p.back}/>
       <View class="flex-1 gap-1">
         <Text class="text-base font-bold text-foreground" style={{numberOfLines:1,textOverflow:"ellipsis-middle"}}>{p.item.name}</Text>
-        <Note single text={`${size(p.item.size)}  ·  ${location(p.item)}`}/>
+        <Note single text={fileInfo(p.item)}/>
       </View>
       <Action compact tone="tint" icon="locate" label="Показать в папке" press={p.folder}/>
       <Action compact tone="surface" icon="open" label="Открыть в другом приложении" hint="Передать доступ на чтение одного файла" press={p.external}/>
     </View>
+    <Note text={fileDate(p.item).detail}/>
     <If when={content()} else={
       <Scroll class="flex-1" contentStyle={{flexGrow:1}}>
         <View class="flex-1 justify-center gap-3">

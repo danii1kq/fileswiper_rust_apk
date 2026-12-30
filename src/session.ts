@@ -22,11 +22,13 @@ export type ViewerPage = {
 };
 export type FileRow = {
   index:number; family:Exclude<Family,"all">; name:string; album:string;
+  date:{local:string; source:"taken"|"modified"|"added"}|null;
   month:string; size:string|null; canMark:boolean;
 };
 export type Snapshot = {
   rev:number; device:boolean; count:number; family:string; sort:Sort; period:string;
   cursor:number; total:number; current:FileRow|null; next:number|null;
+  nextFamily:FileRow["family"]|null; undoVerdict:Verdict|null;
   canUndo:boolean; marks:FileRow[]; interrupted?:boolean; confirmed?:number; failed?:number;
 };
 export type Source = {
@@ -38,7 +40,7 @@ export type Source = {
 };
 export const empty:Snapshot = {
   rev:0, device:false, count:0, family:"all", sort:"oldest", period:"", cursor:0, total:0,
-  current:null, next:null, canUndo:false, marks:[],
+  current:null, next:null, nextFamily:null, undoVerdict:null, canUndo:false, marks:[],
 };
 
 export function size(value:string|number|null) {
@@ -52,7 +54,8 @@ export function totalSize(rows:FileRow[]) {
   return size(rows.reduce((n,row)=>n+Number(row.size),0));
 }
 
-const months=["янв","фев","мар","апр","май","июн","июл","авг","сен","окт","ноя","дек"];
+const dateMonths=["января","февраля","марта","апреля","мая","июня","июля","августа","сентября","октября","ноября","декабря"];
+const dateSources={taken:"Снято",modified:"Изменено",added:"Добавлено"};
 const fullMonths=["Январь","Февраль","Март","Апрель","Май","Июнь","Июль","Август","Сентябрь","Октябрь","Ноябрь","Декабрь"];
 export function periodName(key:string) {
   if (!key) return "За всё время";
@@ -64,9 +67,18 @@ export function fileCount(n:number) {
   const word=n%100>=11 && n%100<=14 ? "файлов" : last===1 ? "файл" : last>=2 && last<=4 ? "файла" : "файлов";
   return `${n} ${word}`;
 }
-export function location(row:FileRow) {
-  const month=months[Number(row.month.slice(5))-1];
-  return [row.album,month ? `${month} ${row.month.slice(0,4)}` : ""].filter(Boolean).join("  ·  ") || families[row.family];
+// Rust has already applied the device time zone used for the month cover.
+export function fileDate(row:FileRow) {
+  if (!row.date) return {day:"Без даты",time:"",detail:"Дата неизвестна"};
+  const [date,time]=row.date.local.split("T");
+  const [year,month,day]=date.split("-");
+  return {
+    day:`${Number(day)} ${dateMonths[Number(month)-1]} ${year}`,time,
+    detail:`${dateSources[row.date.source]} ${day}.${month}.${year}, ${time}`,
+  };
+}
+export function fileInfo(row:FileRow) {
+  return size(row.size)+"  ·  "+(row.album || families[row.family]);
 }
 
 export const swipeDistance=(width:number)=>Math.max(64,Math.min(118,width*.24));

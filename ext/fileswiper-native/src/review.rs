@@ -410,11 +410,13 @@ impl Review {
         let next = book
             .and_then(|b| b.queue.get(b.cursor + 1))
             .and_then(|k| self.positions.get(k));
+        let undo = book.and_then(|b| b.undo_verdict(&self.log.decisions));
         json!({"rev":self.revision,"device":self.device,"interrupted":self.interrupted,
             "count":self.catalogue.len(),"family":self.family,"sort":self.sort,"period":self.period,
             "current":current.map(row),"next":next,"marks":self.marks().into_iter().map(row).collect::<Vec<_>>(),
             "cursor":self.done,"total":self.total,
-            "canUndo":book.is_some_and(|b|b.can_undo(&self.log.decisions))})
+            "nextFamily":next.map(|&i| &self.catalogue[i].family),
+            "canUndo":undo.is_some(),"undoVerdict":undo})
     }
 }
 
@@ -685,8 +687,11 @@ mod tests {
     fn immediate_start_undo_and_exact_confirmation_only() {
         let mut r = library(3);
         assert_eq!(r.view("UTC")["current"]["index"], 0);
+        assert_eq!(r.view("UTC")["nextFamily"], r.item(1).unwrap().family);
         mark(&mut r, 0);
+        assert_eq!(r.view("UTC")["undoVerdict"], "mark");
         r.apply(Command::Undo, "UTC").unwrap();
+        assert!(r.view("UTC")["undoVerdict"].is_null());
         assert!(r.marks().is_empty());
         mark(&mut r, 0);
         assert!(

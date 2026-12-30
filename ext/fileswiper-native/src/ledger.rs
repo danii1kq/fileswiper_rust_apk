@@ -60,11 +60,13 @@ impl Book {
     }
 
     pub fn can_undo(&self, decisions: &BTreeMap<String, Decision>) -> bool {
-        self.changes.last().is_some_and(|last| {
-            decisions
-                .get(&last.key)
-                .is_some_and(|d| d.event == last.event)
-        })
+        self.undo_verdict(decisions).is_some()
+    }
+
+    pub fn undo_verdict(&self, decisions: &BTreeMap<String, Decision>) -> Option<Verdict> {
+        let last = self.changes.last()?;
+        let decision = decisions.get(&last.key)?;
+        (decision.event == last.event).then_some(decision.verdict)
     }
 }
 

@@ -2,7 +2,7 @@ import { useEffect, useRef, useState, type ReactNode } from "react";
 import { createRoot } from "react-dom/client";
 import { App, Page, Navbar, Button, Chip, List, ListItem, Progressbar, Sheet, Radio, Preloader } from "konsta/react";
 import { ArrowLeft, AudioLines, Check, ArrowRight, ArrowUpRight, Clapperboard, FileText, Files, Folder, FolderSearch, Image, Layers, RefreshCw, SlidersHorizontal, Trash2, Undo2, X } from "lucide-react";
-import { families, fileCount, location, orders, periodName, size, totalSize, type Family, type Period, type Sort } from "../src/session";
+import { families, fileCount, fileDate, fileInfo, orders, periodName, size, totalSize, type Family, type Period, type Sort } from "../src/session";
 import type { Command, Model } from "../src/controller";
 import { Deck } from "./Deck";
 import { Shuffle, ArrowDownUp, ChevronDown } from "lucide-react";
@@ -63,7 +63,7 @@ function Settings({m,send}:Props) {
   return <Sheet opened={open} onBackdropClick={()=>send("back")} role="dialog" aria-label="Параметры" aria-hidden={!open}>
     <div className="sheet-body" inert={!open}>
       <div className="handle"/>
-      <div className="row"><h2>Сортировка</h2><Tool label="Закрыть" press={()=>send("back")}><X/></Tool></div>
+      <div className="row"><h2>Сортировка файлов</h2><Tool label="Закрыть" press={()=>send("back")}><X/></Tool></div>
       <List className="choices">
         {(Object.keys(orders) as Sort[]).map(key=><ListItem key={key} label title={orders[key]}
           media={<Radio component="span" name="sort" value={key} checked={key===s.sort} onChange={()=>send("filter",{family:s.family,sort:key})}/>}/>)}
@@ -193,7 +193,7 @@ function Review({m,send}:Props) {
         {rows.map(row=>{
           const Icon=types[row.family];
           return <ListItem key={row.index} className="review-file" title={row.name} strongTitle={false} media={<Icon/>}
-            subtitle={<span className="secondary">{size(row.size)} · {location(row)}</span>}
+            subtitle={<span className="secondary">{fileDate(row).detail}<br/>{fileInfo(row)}</span>}
             after={<Tool label={"Оставить "+row.name} press={()=>send("unmark",{index:row.index})}><Undo2/></Tool>}/>;
         })}
       </List>

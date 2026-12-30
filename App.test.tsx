@@ -143,6 +143,7 @@ async function viewer(name:string) {
 
 test("масштабирование фото",async()=>{
   const app=await viewer("Фото");
+  await app.waitFor("Снято 01.01.2026, 08:42:17");
   await app.waitFor("Увеличить");
   await app.press("Увеличить");
   await app.waitFor("Вписать");
@@ -169,6 +170,7 @@ test("управление плеером на узком экране",async()=
 });
 test("страницы PDF",async()=>{
   const app=await viewer("PDF");
+  await app.waitFor("Изменено 03.12.2025, 12:00:05");
   await app.waitFor("Страница 1 из 2");
   await app.press("label:Следующая страница");
   await app.waitFor("Страница 2 из 2");
@@ -177,10 +179,12 @@ test("страницы PDF",async()=>{
 });
 test("текст с ограничением размера",async()=>{
   const app=await viewer("Текст");
+  await app.waitFor("Добавлено 24.11.2025, 00:00:00");
   await app.waitFor("Текст заметки");
   expect(app.texts()).toContain("Показаны первые 128 КБ текста.");
 });
 test("неподдерживаемый архив",async()=>{
   const app=await viewer("Архив");
+  await app.waitFor("Дата неизвестна");
   await app.waitFor("Просмотр недоступен");
 });

@@ -1,7 +1,7 @@
 import { useLayoutEffect, useRef, useState, type PointerEvent } from "react";
 import { Button, Preloader, Progressbar } from "konsta/react";
 import { AudioLines, Check, Clapperboard, Expand, FileText, FolderOpen, Image, SkipForward, Trash2, Undo2 } from "lucide-react";
-import { families, location, size, swipe, type Verdict } from "../src/session";
+import { families, fileDate, fileInfo, swipe, type Verdict } from "../src/session";
 import type { Screen, Send } from "./main";
 import { Play } from "lucide-react";
 
@@ -99,7 +99,7 @@ function Card({m,send,undo,hold}:Props & {undo:boolean;hold:(ms:number)=>void}) 
     <div className="rail" inert={exiting}>
       <div className="metadata">
         <button aria-label="Просмотреть файл" onClick={()=>action("inspect")}><b>{item.name}</b>
-          <span>{size(item.size)} · {location(item)}</span></button>
+          <span>{fileDate(item).detail}</span><span>{fileInfo(item)}</span></button>
         <Button inline clear className="tool" aria-label="Показать в папке" onClick={()=>action("folder")}><FolderOpen/></Button>
       </div>
       {!item.canMark && <small>Для этого файла корзина недоступна</small>}

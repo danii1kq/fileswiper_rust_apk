@@ -11,6 +11,9 @@ a colored file-type glyph. Never substitute a sample in the library.
 The access screen uses a separate example photo. Show horizontal images
 in full with a blurred background. Match the launcher to the stacked
 lime logo. Keep the viewer and final confirmation native.
+Show the latest month first, with undated files last. The sort control
+orders the files within a selection. Show each file's local date and time
+down to seconds. Keep all three actions visible even for long file names.
 
 ## Interaction and motion
 
@@ -21,9 +24,9 @@ lime logo. Keep the viewer and final confirmation native.
 | Shuffle | Highlight the active mode above all dates and carry it into every month |
 | Progress | Show reviewed count, percent and a proportional bar, cap partial work below 100% |
 | Open options | Konsta bottom sheet with backdrop and Back dismissal |
-| Swipe | Track horizontal intent, tilt up to six degrees, show the pending action |
-| Release | Accept a short fast flick or deliberate drag, spring back on cancel, fly out in 130 to 210 ms while saving |
-| Undo | Return the previous file, keep the position and marks in sync |
+| Swipe | Track the finger, tilt the foreground card and lift a single preview behind it. Fade in a directional stamp and emphasise the matching action |
+| Release or action button | Fly past the screen edge in 110 to 180 ms, continuing the gesture while saving. Spring back on cancel in 280 ms |
+| Undo | Return the previous file from its departure side with a small overshoot in 300 ms |
 | Cover enters the viewport | Fade in a local, revision-checked thumbnail |
 | Open a file | Full-quality active photo when safe, explicit play, native transport and decision controls |
 | Review | Editable list, then a separate native confirmation |

@@ -155,7 +155,7 @@ test("Material chips, sorting sheet, empty filter and reset",async t=>{
   await click("Видео")
   await see("Январь 2026")
   await click("Фильтры")
-  await see("Сортировка")
+  await see("Сортировка файлов")
   await shot("filters-dark")
   await page.getByText("Сначала новые",{exact:true}).click()
   await see("Январь 2026")

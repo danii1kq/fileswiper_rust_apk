@@ -2,7 +2,7 @@ import { announce, colorScheme, effect, fontScale, lifecycle, List, reduceMotion
 import { BackHandler } from "nsh/mobile";
 import html from "../web/generated";
 import { controller, initial, type Command, type Model } from "./controller";
-import { location, size, totalSize, type Source } from "./session";
+import { fileDate, fileInfo, totalSize, type Source } from "./session";
 import { Action, Heading, Note, Title } from "./ui/controls";
 import { Viewer } from "./ui/viewer";
 import { InlinePlayer } from "./ui/InlinePlayer";
@@ -111,7 +111,8 @@ export function FileSwiper(p:{library:Source}) {
             <List class="flex-1" each={state().marks} keyExtractor={r=>String(r.index)}>
               {row=><View class="py-3 gap-1 border-b border-border">
                 <Text class="text-base text-foreground">{row().name}</Text>
-                <Note text={`${size(row().size)}  ·  ${location(row())}`}/>
+                <Note text={fileDate(row()).detail}/>
+                <Note text={fileInfo(row())}/>
               </View>}
             </List>
             <Action label={model().busy?"Перемещаем…":"Переместить в корзину"} tone="danger" disabled={model().busy || !state().marks.length}
