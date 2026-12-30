@@ -24,14 +24,14 @@
 </p>
 
 <p align="center">
-  <sub>FileSwiper 1.5.0 · Russian interface · Light and dark themes · Sample data in NSH and Chromium</sub>
+  <sub>FileSwiper 1.5.1 · Russian interface · Light and dark themes · Sample data in NSH and Chromium</sub>
 </p>
 
 ## How it works
 
 After [granting access](docs/screenshots/access-light.png), you see [the month picker](docs/screenshots/months-dark.png) with file counts, sizes, and progress. Choose a month to open [the first card](docs/screenshots/deck-dark.png), or choose **За всё время** for all dates. Files with no usable date appear under **Без даты**.
 
-As you scroll, month covers load from accessible photos and video frames. A file-type icon stands in for missing thumbnails. Tap a cover to start or resume. By default files go from oldest to newest. Select [Случайно](docs/screenshots/shuffle.png) and tap a month or **За всё время** to shuffle without replacement. Resume across launches or reshuffle a finished selection with **Посмотреть заново**. Pending marks are preserved.
+As you scroll, month covers load from accessible photos and video frames. A file-type icon stands in for missing thumbnails. Tap a cover to start or resume. Months always start with the most recent. Each month opens on the earliest unreviewed file by default. Cards show the local date and time to the second. The viewer identifies whether the timestamp is the capture, modification or addition time. Select [Случайно](docs/screenshots/shuffle.png) and tap a month or **За всё время** to shuffle without replacement. Resume across launches or reshuffle a finished selection with **Посмотреть заново**. Pending marks are preserved.
 
 Combine types such as photos and videos. Use **Все** to reset the filter. [Progress](docs/screenshots/progress.png) reflects decisions across modes for the selected types. Swipe the file-type strip sideways to reach documents. The [bottom sheet](docs/screenshots/filters-dark.png) controls sorting and storage access. Marks stay in one list across months.
 
@@ -44,7 +44,9 @@ Combine types such as photos and videos. Use **Все** to reset the filter. [Pr
 | **Tap the center arrow** | Undo the last swipe. |
 | **Open the trash icon** | Check the list and total size, unmark individual files, then confirm up to 100 files at once. |
 
-A colored hint appears behind the card. Release when the label appears to commit the swipe. Reduced motion makes page changes and undo instant.
+Drag [left](docs/screenshots/swipe-left.png) or [right](docs/screenshots/swipe-right.png) to uncover the next card. Release when the corresponding button grows, or tap the button directly. Undo brings the file back from the same side. Reduced motion disables the flight.
+
+The final decision in a month opens the shared review list if any files are marked. Go back to undo the last decision. With an empty list you see the completion screen instead.
 
 ### Built-in viewer
 
