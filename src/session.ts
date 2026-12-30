@@ -1,6 +1,19 @@
 export const families = {all:"Все файлы", photo:"Фото", video:"Видео", audio:"Аудио", document:"Документы"};
-export const orders = {largest:"Сначала крупные", newest:"Сначала новые", oldest:"Сначала старые", name:"По имени"};
+export const orders = {oldest:"Сначала старые", newest:"Сначала новые", shuffle:"Случайно", largest:"Сначала крупные", name:"По имени"};
 export type Family = keyof typeof families;
+const kinds=(Object.keys(families) as Family[]).filter(k=>k!=="all");
+export const includesType=(filter:string,kind:Family)=>filter.split(",").includes(kind);
+export function toggleType(filter:string,kind:Family) {
+  if (kind==="all") return "all";
+  const next=kinds.filter(k=>includesType(filter,k)!==(k===kind));
+  return next.length && next.length!==kinds.length?next.join(","):"all";
+}
+export function validFilter(filter:string) {
+  if (filter==="all") return true;
+  const selected=kinds.filter(k=>includesType(filter,k));
+  return selected.length>0 && selected.length<kinds.length && filter===selected.join(",");
+}
+export const filterName=(filter:string)=>filter.split(",").map(k=>families[k as Family]).join(" + ");
 export type Sort = keyof typeof orders;
 export type Verdict = "mark" | "keep" | "skip";
 export type Period = {period:string; count:number; done:number; size:string; unknown:number; covers:number[]};
@@ -12,7 +25,7 @@ export type FileRow = {
   month:string; size:string|null; canMark:boolean;
 };
 export type Snapshot = {
-  rev:number; device:boolean; count:number; family:Family; sort:Sort; period:string;
+  rev:number; device:boolean; count:number; family:string; sort:Sort; period:string;
   cursor:number; total:number; current:FileRow|null; next:number|null;
   canUndo:boolean; marks:FileRow[]; interrupted?:boolean; confirmed?:number; failed?:number;
 };
@@ -24,7 +37,7 @@ export type Source = {
   playSelected(revision:number, index:number):Promise<boolean>;
 };
 export const empty:Snapshot = {
-  rev:0, device:false, count:0, family:"all", sort:"largest", period:"", cursor:0, total:0,
+  rev:0, device:false, count:0, family:"all", sort:"oldest", period:"", cursor:0, total:0,
   current:null, next:null, canUndo:false, marks:[],
 };
 

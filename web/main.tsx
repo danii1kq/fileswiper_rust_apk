@@ -5,6 +5,8 @@ import { ArrowLeft, AudioLines, Check, ArrowRight, ArrowUpRight, Clapperboard, F
 import { families, fileCount, location, orders, periodName, size, totalSize, type Family, type Period, type Sort } from "../src/session";
 import type { Command, Model } from "../src/controller";
 import { Deck } from "./Deck";
+import { Shuffle, ArrowDownUp, ChevronDown } from "lucide-react";
+import { filterName, includesType, toggleType } from "../src/session";
 
 declare global { interface Window { nsh:{postMessage(data:string):void} } }
 export type Screen = Model & { dark:boolean; reduced:boolean; font:number };
@@ -27,7 +29,7 @@ function Header({m,send}:Props) {
   return <Navbar className="topbar" titleClassName="nav-title" centerTitle={false}
     left={!home && <Tool label="Назад" press={()=>send("back")}><ArrowLeft/></Tool>}
     title={home?<Brand/>:deck?periodName(s.period):"К удалению"}
-    subtitle={deck?`${families[s.family]} · ${Math.min(s.cursor+1,s.total)} из ${s.total}`:undefined}
+    subtitle={deck?`${Math.min(s.cursor+1,s.total)} из ${s.total} · ${s.sort==="shuffle"?"Случайно · ":""}${filterName(s.family)}`:undefined}
     right={<div className="tools">
       {home && <Tool label="Фильтры" press={()=>send("options")}><SlidersHorizontal/></Tool>}
       {(home || deck) && <Tool label={`К удалению: ${count}`} disabled={!count} press={()=>send("review")}>
@@ -84,6 +86,7 @@ function Month({g,send,m}:{g:Period;send:Send;m:Screen}) {
   const title=periodName(g.period);
   const volume=g.unknown===g.count?"":(g.unknown?"от ":"")+size(g.size);
   const complete=g.done===g.count;
+  const percent=Math.floor(g.done*100/g.count);
   const all=!g.period;
   const available=!!g.covers?.length;
   useEffect(()=>{
@@ -112,14 +115,16 @@ function Month({g,send,m}:{g:Period;send:Send;m:Screen}) {
     return ()=>observer.disconnect();
   },[photo]);
   const action=()=>send("open",{period:g.period});
-  const label=[title,fileCount(g.count),volume,`Просмотрено ${g.done} из ${g.count}`].filter(Boolean).join(", ");
+  const label=[title,fileCount(g.count),volume,`Просмотрено ${g.done} из ${g.count}`,orders[s.sort]].filter(Boolean).join(", ");
   const info=<span className="volume">{fileCount(g.count)}{volume && " · "+volume}</span>;
   if (all) return <Button className="quick" onClick={action} aria-label={label}>
-    <span className="quick-stack"><Files size={25}/></span>
-    <span className="quick-title"><strong>За всё время</strong>{info}</span>
+    <span className="quick-stack">{s.sort==="shuffle"?<Shuffle size={25}/>:<Files size={25}/>}</span>
+    <span className="quick-title"><strong>За всё время</strong>{info}
+      {!!g.done && <span className="quick-progress"><Progressbar className="meter" progress={g.done/g.count}/>{percent}%</span>}
+    </span>
     <ArrowRight size={26} strokeWidth={2.5}/>
   </Button>;
-  const Glyph=types[s.family];
+  const Glyph=types[s.family as Family]??Files;
   const tone=Number(g.period.slice(5)) || 0;
   return <button ref={ref} className={`album shade-${tone%4}`} aria-label={label} onClick={action}>
     <span className="fallback" aria-hidden="true"><Glyph strokeWidth={1.4}/></span>
@@ -129,11 +134,12 @@ function Month({g,send,m}:{g:Period;send:Send;m:Screen}) {
     <span className="album-bottom">
       <span className="month-name">{title}</span>
       <span className="meter-line">
-        <Progressbar progress={g.done/g.count} className="meter"/>
-        <span>{complete?"Готово":g.done?`Осталось: ${g.count-g.done}`:`0 из ${g.count}`}</span>
+        <span>{complete?"Готово":`${g.done} из ${g.count}`}</span>
+        <span>{percent}%</span>
       </span>
+      <Progressbar progress={g.done/g.count} className="meter"/>
     </span>
-    <span className="launch">{complete?<Check/>:<ArrowUpRight/>}</span>
+    <span className="launch">{complete?<Check/>:s.sort==="shuffle"?<Shuffle/>:<ArrowUpRight/>}</span>
   </button>;
 }
 
@@ -144,18 +150,27 @@ function Library({m,send}:Props) {
       <Header m={m} send={send}/>
       <div className="filters" role="group" aria-label="Тип файлов">
         {(Object.keys(families) as Family[]).map(f=>{
-          const selected=s.family===f, Glyph=selected?Check:types[f];
+          const selected=includesType(s.family,f), Glyph=selected?Check:types[f];
           return <button key={f} aria-label={families[f]} aria-pressed={selected} onClick={event=>{
             event.currentTarget.scrollIntoView({inline:"nearest",block:"nearest",behavior:m.reduced?"instant":"smooth"});
-            if (!selected) send("filter",{family:f,sort:s.sort});
+            const family=toggleType(s.family,f);
+            if (s.family!==family) send("filter",{family,sort:s.sort});
           }}><Chip component="span" outline={!selected} media={<Glyph size={17}/>}>{f==="all"?"Все":families[f]}</Chip></button>
         })}
       </div>
       <div className="scroll">
         {!s.device && <p className="manual">Ручной выбор · Только просмотр</p>}
         {all?<div className="albums">
+          <div className="modes" role="group" aria-label="Порядок просмотра">
+            <button aria-pressed={s.sort!=="shuffle"} onClick={()=>s.sort==="shuffle"?send("filter",{family:s.family,sort:"oldest"}):send("options")}>
+              <ArrowDownUp size={17}/>{orders[s.sort==="shuffle"?"oldest":s.sort]}<ChevronDown size={15}/>
+            </button>
+            <button aria-pressed={s.sort==="shuffle"} onClick={()=>send("filter",{family:s.family,sort:s.sort==="shuffle"?"oldest":"shuffle"})}>
+              <Shuffle size={18}/>Случайно
+            </button>
+          </div>
           <Month g={all} send={send} m={m}/>
-          <div className="row caption"><h2>По месяцам</h2><button onClick={()=>send("options")}>{orders[s.sort]}</button></div>
+          <div className="row caption"><h2>По месяцам</h2><small>Осталось {fileCount(all.count-all.done)}</small></div>
           {months.map(g=><Month key={s.rev+":"+g.period} g={g} send={send} m={m}/>)}
         </div>:m.busy?<Preloader/>:<div className="empty">
           <FolderSearch size={44}/><h2>{s.count?"По этому фильтру файлов нет":"Файлы не найдены"}</h2>

@@ -1,4 +1,4 @@
-import { empty, type FileRow, type Snapshot, type Source } from "../session";
+import { empty, includesType, type FileRow, type Snapshot, type Source } from "../session";
 
 export function fixture(): Source {
 const rows:FileRow[]=["Первый.jpg","Второй.mp4","Третий.pdf","Заметка.txt","Архив.zip"].map((name,index)=>({
@@ -10,7 +10,7 @@ let view:Snapshot={...empty,count:rows.length,total:rows.length,device:true,curr
 const image="data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+jRZkAAAAASUVORK5CYII=";
 return {
   async periods(){
-    const files=rows.filter(r=>view.family==="all" || view.family===r.family);
+    const files=rows.filter(r=>view.family==="all" || includesType(view.family,r.family));
     if (!files.length) return "[]";
     return JSON.stringify(["",...new Set(files.map(r=>r.month))].map(period=>{
       const list=files.filter(r=>!period || r.month===period);
@@ -58,8 +58,8 @@ return {
         break;
       case "order":
         if (cmd.family!==view.family || cmd.period!==view.period || cmd.sort!==view.sort) {
-          queue=rows.filter(r=>(cmd.family==="all" || cmd.family===r.family) && (!cmd.period || r.month===cmd.period));
-          if (cmd.sort==="oldest") queue.reverse();
+          queue=rows.filter(r=>(cmd.family==="all" || includesType(cmd.family,r.family)) && (!cmd.period || r.month===cmd.period));
+          if (cmd.sort==="newest" || cmd.sort==="shuffle") queue.reverse();
           next.total=queue.length;
           next.cursor=0;
           next.canUndo=false;

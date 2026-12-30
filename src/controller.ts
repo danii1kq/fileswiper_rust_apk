@@ -1,4 +1,4 @@
-import { empty, families, orders, type Period, type Snapshot, type Source, type ViewerPage } from "./session";
+import { empty, validFilter, orders, type Period, type Snapshot, type Source, type ViewerPage } from "./session";
 
 export type Page = "months" | "options" | "deck" | "inspect" | "review" | "confirm" | "result";
 export type Model = {
@@ -116,8 +116,8 @@ export function controller(source:Source, publish:(m:Model)=>void, announce:(tex
     if ((home || model.error) && (c.action==="request" || c.action==="pick")) return run(c.action);
     if (home && c.action==="disconnect" && !state.device) return run("disconnect");
     if (home && c.action==="options") return go("options");
-    if (home && c.action==="filter" && c.family && c.sort &&
-        Object.hasOwn(families,c.family) && Object.hasOwn(orders,c.sort))
+    if (home && c.action==="filter" && typeof c.family==="string" && typeof c.sort==="string" &&
+        validFilter(c.family) && Object.hasOwn(orders,c.sort))
       return run({action:"order",family:c.family,sort:c.sort,period:""});
     if (page==="months" && c.action==="open" && model.groups.some(g=>g.period===c.period))
       return run({action:"order",family:state.family,sort:state.sort,period:c.period},"deck");
