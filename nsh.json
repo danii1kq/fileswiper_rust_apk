@@ -1,8 +1,8 @@
 {
   "name": "FileSwiper",
   "id": "io.github.danii1kq.fileswiper",
-  "version": "1.4.0",
-  "build": 6,
+  "version": "1.5.0",
+  "build": 7,
   "icon": {
     "android": {
       "foreground": "assets/foreground.png",

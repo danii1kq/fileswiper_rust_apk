@@ -24,14 +24,16 @@
 </p>
 
 <p align="center">
-  <sub>FileSwiper 1.4.0 · Russian interface · Light and dark themes · Sample data in NSH and Chromium</sub>
+  <sub>FileSwiper 1.5.0 · Russian interface · Light and dark themes · Sample data in NSH and Chromium</sub>
 </p>
 
 ## How it works
 
 After [granting access](docs/screenshots/access-light.png), you see [the month picker](docs/screenshots/months-dark.png) with file counts, sizes, and progress. Choose a month to open [the first card](docs/screenshots/deck-dark.png), or choose **За всё время** for all dates. Files with no usable date appear under **Без даты**.
 
-As you scroll, month covers load from accessible photos and video frames. A file-type icon stands in for missing thumbnails. Tap a cover to start or resume. Swipe the file-type strip sideways to reach documents. The [bottom sheet](docs/screenshots/filters-dark.png) controls sorting and storage access. Marks stay in one list across months.
+As you scroll, month covers load from accessible photos and video frames. A file-type icon stands in for missing thumbnails. Tap a cover to start or resume. By default files go from oldest to newest. Select [Случайно](docs/screenshots/shuffle.png) and tap a month or **За всё время** to shuffle without replacement. Resume across launches or reshuffle a finished selection with **Посмотреть заново**. Pending marks are preserved.
+
+Combine types such as photos and videos. Use **Все** to reset the filter. [Progress](docs/screenshots/progress.png) reflects decisions across modes for the selected types. Swipe the file-type strip sideways to reach documents. The [bottom sheet](docs/screenshots/filters-dark.png) controls sorting and storage access. Marks stay in one list across months.
 
 | Action | What happens |
 | :--- | :--- |
@@ -46,7 +48,9 @@ A colored hint appears behind the card. Release when the label appears to commit
 
 ### Built-in viewer
 
-Pinch to zoom and pan photos, flip through PDF pages, or read text. Tap Play for video or audio. Playback depends on Android's codecs. Photos up to 24 MiB are decoded at up to 2048 pixels on the long side. Text is limited to the first 128 KiB. You can also open supported files in another app with temporary read access to that file alone.
+Pinch to zoom and pan photos, flip through PDF pages, or read text. Tap a device video or audio track to play inside the card. Pause, scrub or jump ten seconds at a time. Tap its name for the separate viewer. Playback depends on Android's codecs.
+
+Eligible JPEG, PNG and WebP photos up to 3 MiB and 13 MP use original bytes. Other images up to 24 MiB use bounded decoding with orientation correction. The card falls back to a thumbnail when needed. Text is limited to the first 128 KiB. You can also open supported files in another app with temporary read access to that file alone.
 
 > [!WARNING]
 > **Confirmation moves real files to Android's Trash.** This debug build still needs on-device verification. Try it with disposable files first. Recovery depends on your device and storage provider. FileSwiper cannot restore files or empty Trash, and moving files there may not free space immediately.
