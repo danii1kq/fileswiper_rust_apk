@@ -7,7 +7,11 @@ test("размеры и пороги свайпа",()=>{
   expect(size(1520000000)).toBe("1,5 ГБ");
   expect(periodName("unknown")).toBe("Без даты");
   expect([1,3,11,14,21].map(fileCount).join(", ")).toBe("1 файл, 3 файла, 11 файлов, 14 файлов, 21 файл");
-  expect(swipe(95,0,390)).toBe(null);
+  expect(swipe(70,0,390)).toBe(null);
+  expect(swipe(48,4,390,.8)).toBe("keep");
+  expect(swipe(-48,4,390,-.8)).toBe("mark");
+  expect(swipe(-48,4,390,.8)).toBe(null);
+  expect(swipe(-35,2,390,-1.2)).toBe(null);
   expect(swipe(-180,150,390)).toBe(null);
   expect(swipe(-180,0,390)).toBe("mark");
   expect(swipe(180,0,390)).toBe("keep");
