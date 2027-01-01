@@ -27,6 +27,9 @@ pub enum Command {
         verdict: Verdict,
     },
     Undo,
+    Review {
+        global: bool,
+    },
     Keep {
         index: usize,
     },
@@ -67,6 +70,8 @@ pub struct Review {
     total: usize,
     #[serde(skip)]
     done: usize,
+    #[serde(skip)]
+    review_global: Option<bool>,
 }
 
 impl Review {
@@ -81,6 +86,7 @@ impl Review {
     }
 
     pub fn replace(&mut self, mut files: Vec<Item>, device: bool, zone: &str) {
+        self.review_global = None;
         self.device = device;
         self.interrupted = !self.pending.is_empty();
         // Recovery only reconciles visible versions. It never repeats writes.
@@ -251,12 +257,24 @@ impl Review {
             .collect()
     }
 
+    fn review_indices(&self, zone: &str) -> Vec<usize> {
+        let global = self.review_global.unwrap_or(true);
+        self.marks()
+            .into_iter()
+            .filter(|&i| global || self.includes(&self.catalogue[i], zone))
+            .collect()
+    }
+
     pub fn apply(&mut self, command: Command, zone: &str) -> Result<(), String> {
         if !self.pending.is_empty() {
             return Err("pending".into());
         }
         self.interrupted = false;
+        if !matches!(command, Command::Keep { .. } | Command::Confirm { .. }) {
+            self.review_global = None;
+        }
         match command {
+            Command::Review { global } => self.review_global = Some(global),
             Command::Decide { index, verdict } => {
                 let item = self.item(index)?;
                 if verdict == Verdict::Mark
@@ -336,7 +354,7 @@ impl Review {
                 if !self.device
                     || indices.is_empty()
                     || indices.len() > BATCH
-                    || indices != self.marks()
+                    || indices != self.review_indices(zone)
                 {
                     return Err("batch".into());
                 }
@@ -413,7 +431,7 @@ impl Review {
         let undo = book.and_then(|b| b.undo_verdict(&self.log.decisions));
         json!({"rev":self.revision,"device":self.device,"interrupted":self.interrupted,
             "count":self.catalogue.len(),"family":self.family,"sort":self.sort,"period":self.period,
-            "current":current.map(row),"next":next,"marks":self.marks().into_iter().map(row).collect::<Vec<_>>(),
+            "current":current.map(row),"next":next,"marks":self.review_indices(zone).into_iter().map(row).collect::<Vec<_>>(),
             "cursor":self.done,"total":self.total,
             "nextFamily":next.map(|&i| &self.catalogue[i].family),
             "canUndo":undo.is_some(),"undoVerdict":undo})
@@ -681,6 +699,56 @@ mod tests {
         assert_eq!(r.view("UTC")["total"], 0);
         assert!(r.view("UTC")["current"].is_null());
         assert_eq!(r.periods("UTC")[1]["period"], "2024-12");
+    }
+
+    #[test]
+    fn month_and_type_scope_is_independent_of_global_review() {
+        let mut r = library(27);
+        let mut files = r.catalogue.as_ref().clone();
+        for (i, f) in files.iter_mut().enumerate() {
+            f.family = if i < 10 { "video" } else { "photo" }.into();
+            f.taken_ms = match i {
+                25 => Some(1735689600000),
+                26 => None,
+                _ => Some(1738368000000),
+            };
+            f.modified_ms = None;
+            f.added_ms = None;
+        }
+        r.log.books.clear();
+        r.replace(files, true, "UTC");
+        for i in 0..27 {
+            mark(&mut r, i);
+        }
+        for (period, count) in [("unknown", 1), ("2025-03", 0), ("", 17), ("2025-02", 15)] {
+            r.apply(
+                Command::Order {
+                    family: "photo".into(),
+                    sort: "shuffle".into(),
+                    period: period.into(),
+                },
+                "UTC",
+            )
+            .unwrap();
+            r.apply(Command::Review { global: false }, "UTC").unwrap();
+            assert_eq!(r.review_indices("UTC").len(), count);
+        }
+        let selected = r.review_indices("UTC");
+        assert!(
+            r.apply(Command::Confirm { indices: r.marks() }, "UTC")
+                .is_err()
+        );
+        r.apply(Command::Confirm { indices: selected }, "UTC")
+            .unwrap();
+        assert_eq!(
+            r.commit_trash(
+                |item| item.family == "photo" && month(item, "UTC") == "2025-02",
+                "UTC"
+            ),
+            (15, 0)
+        );
+        r.apply(Command::Review { global: true }, "UTC").unwrap();
+        assert_eq!(r.review_indices("UTC").len(), 12);
     }
 
     #[test]
