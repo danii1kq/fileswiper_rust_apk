@@ -72,6 +72,8 @@ pub struct Review {
     done: usize,
     #[serde(skip)]
     review_global: Option<bool>,
+    #[serde(skip)]
+    batch: Vec<String>,
 }
 
 impl Review {
@@ -87,6 +89,7 @@ impl Review {
 
     pub fn replace(&mut self, mut files: Vec<Item>, device: bool, zone: &str) {
         self.review_global = None;
+        self.batch.clear();
         self.device = device;
         self.interrupted = !self.pending.is_empty();
         // Recovery only reconciles visible versions. It never repeats writes.
@@ -258,10 +261,13 @@ impl Review {
     }
 
     fn review_indices(&self, zone: &str) -> Vec<usize> {
-        let global = self.review_global.unwrap_or(true);
-        self.marks()
-            .into_iter()
-            .filter(|&i| global || self.includes(&self.catalogue[i], zone))
+        self.batch
+            .iter()
+            .filter_map(|key| {
+                let &i = self.positions.get(key)?;
+                let allowed = self.review_global? || self.includes(&self.catalogue[i], zone);
+                (allowed && self.log.decisions.get(key)?.verdict == Verdict::Mark).then_some(i)
+            })
             .collect()
     }
 
@@ -272,9 +278,23 @@ impl Review {
         self.interrupted = false;
         if !matches!(command, Command::Keep { .. } | Command::Confirm { .. }) {
             self.review_global = None;
+            self.batch.clear();
         }
         match command {
-            Command::Review { global } => self.review_global = Some(global),
+            Command::Review { global } => {
+                self.review_global = Some(global);
+                self.batch = self
+                    .log
+                    .decisions
+                    .iter()
+                    .filter(|(_, d)| d.verdict == Verdict::Mark)
+                    .filter_map(|(key, _)| {
+                        let i = *self.positions.get(key)?;
+                        (global || self.includes(&self.catalogue[i], zone)).then(|| key.clone())
+                    })
+                    .take(BATCH)
+                    .collect();
+            }
             Command::Decide { index, verdict } => {
                 let item = self.item(index)?;
                 if verdict == Verdict::Mark
@@ -297,7 +317,11 @@ impl Review {
             }
             Command::Keep { index } => {
                 let key = self.item(index)?.key();
+                if !self.review_indices(zone).contains(&index) {
+                    return Err("batch".into());
+                }
                 self.log.edit_mark(&key, true, self.revision)?;
+                self.batch.retain(|k| k != &key);
             }
             Command::Order {
                 family,
@@ -354,6 +378,7 @@ impl Review {
                 if !self.device
                     || indices.is_empty()
                     || indices.len() > BATCH
+                    || indices.len() != self.batch.len()
                     || indices != self.review_indices(zone)
                 {
                     return Err("batch".into());
@@ -382,6 +407,7 @@ impl Review {
         mut trash: impl FnMut(&Item) -> bool,
         zone: &str,
     ) -> (usize, usize) {
+        self.batch.clear();
         let batch = std::mem::take(&mut self.pending);
         let mut confirmed = 0;
         let mut removed = std::collections::HashSet::new();
@@ -564,6 +590,7 @@ mod tests {
             assert_eq!(current["month"], "2025-01");
             assert_eq!(current["date"], json!({"source":source,"local":stamp}));
             mark(&mut r, 0);
+            r.apply(Command::Review { global: true }, "UTC").unwrap();
             assert_eq!(r.view("GMT+03:00")["marks"][0]["date"], current["date"]);
             r.apply(Command::Undo, "UTC").unwrap();
         }
@@ -735,7 +762,8 @@ mod tests {
         }
         let selected = r.review_indices("UTC");
         assert!(
-            r.apply(Command::Confirm { indices: r.marks() }, "UTC")
+            r.apply(Command::Review{global:true},"UTC").unwrap();
+        r.apply(Command::Confirm { indices: r.marks() }, "UTC")
                 .is_err()
         );
         r.apply(Command::Confirm { indices: selected }, "UTC")
@@ -775,8 +803,53 @@ mod tests {
             )
             .is_err()
         );
+        r.apply(Command::Review { global: true }, "UTC").unwrap();
         r.apply(Command::Keep { index: 0 }, "UTC").unwrap();
         assert!(r.marks().is_empty());
+    }
+
+    #[test]
+    fn immutable_group_rejects_reordering_and_stale_catalogue() {
+        let mut r = library(100);
+        for i in 0..100 {
+            mark(&mut r, i);
+        }
+        r.apply(Command::Review { global: true }, "UTC").unwrap();
+        let mut indices = r.review_indices("UTC");
+        indices.swap(0, 1);
+        assert!(r.apply(Command::Confirm { indices }, "UTC").is_err());
+        let indices = r.review_indices("UTC");
+        r.replace(r.catalogue.as_ref().clone(), true, "UTC");
+        assert!(
+            r.apply(
+                Command::Confirm {
+                    indices: indices.clone()
+                },
+                "UTC"
+            )
+            .is_err()
+        );
+        r.apply(Command::Review { global: true }, "UTC").unwrap();
+        r.apply(
+            Command::Confirm {
+                indices: indices.clone(),
+            },
+            "UTC",
+        )
+        .unwrap();
+        let mut n = 0;
+        assert_eq!(
+            r.commit_trash(
+                |_| {
+                    n += 1;
+                    n <= 97
+                },
+                "UTC"
+            ),
+            (97, 3)
+        );
+        assert_eq!(r.marks().len(), 3);
+        assert!(r.apply(Command::Confirm { indices }, "UTC").is_err());
     }
 
     #[test]
@@ -784,6 +857,7 @@ mod tests {
         let mut r = library(3);
         mark(&mut r, 0);
         mark(&mut r, 1);
+        r.apply(Command::Review { global: true }, "UTC").unwrap();
         r.apply(Command::Confirm { indices: r.marks() }, "UTC")
             .unwrap();
         let mut after: Review = serde_json::from_str(&serde_json::to_string(&r).unwrap()).unwrap();
