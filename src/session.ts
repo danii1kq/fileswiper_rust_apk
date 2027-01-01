@@ -85,6 +85,18 @@ export function fileInfo(row:FileRow) {
 export const swipeDuration=(speed=0)=>Math.max(110,180-Math.abs(speed)*48);
 export const swipeDistance=(width:number)=>Math.max(64,Math.min(118,width*.24));
 
+// The cue reflects distance only. A recent burst can still commit on release.
+export function releaseSpeed(sample:{last:number;time:number;velocity:number},x:number,time:number) {
+  const elapsed=time-sample.time;
+  if (x!==sample.last || elapsed>75) {
+    const speed=(x-sample.last)/Math.max(8,elapsed);
+    sample.velocity=elapsed>75 || speed*sample.velocity<=0?speed:.3*sample.velocity+.7*speed;
+    sample.last=x;
+    sample.time=time;
+  }
+  return sample.velocity;
+}
+
 export function swipe(dx:number, dy:number, width:number,velocity=0) {
   const flick=Math.abs(dx)>=42 && Math.sign(dx)*velocity>=.55;
   if ((!flick && Math.abs(dx)<swipeDistance(width)) || Math.abs(dx)<=1.25*Math.abs(dy)) return null;

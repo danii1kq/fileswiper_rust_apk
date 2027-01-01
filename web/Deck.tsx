@@ -1,7 +1,7 @@
 import { useLayoutEffect, useRef, useState, type PointerEvent } from "react";
 import { Button, Preloader, Progressbar } from "konsta/react";
 import { AudioLines, Check, Clapperboard, Expand, FileText, FolderOpen, Image, SkipForward, Trash2, Undo2 } from "lucide-react";
-import { families, fileDate, size, swipe, swipeDistance, swipeDuration, type Verdict } from "../src/session";
+import { families, fileDate, size, releaseSpeed, swipe, swipeDistance, swipeDuration, type Verdict } from "../src/session";
 import type { Screen, Send } from "./main";
 import { Play } from "lucide-react";
 
@@ -92,15 +92,9 @@ function Card({m,send,undo,hold}:Props & {undo:Verdict|null;hold:(ms:number)=>vo
     const dx=e.clientX-pos.x, dy=e.clientY-pos.y;
     if (Math.abs(dx)>8 || Math.abs(dy)>8) moved.current=true;
     if (!moved.current) {if (release) settle();return;}
-    const elapsed=e.timeStamp-pos.time;
-    if (e.clientX!==pos.last || elapsed>75) {
-      const speed=(e.clientX-pos.last)/Math.max(8,elapsed);
-      pos.velocity=elapsed>75?speed:.3*pos.velocity+.7*speed;
-      pos.last=e.clientX;
-      pos.time=e.timeStamp;
-    }
+    const speed=releaseSpeed(pos,e.clientX,e.timeStamp);
     const card=e.currentTarget;
-    const verdict=swipe(dx,dy,pos.width,pos.velocity);
+    const verdict=swipe(dx,dy,pos.width,release?speed:0);
     const v=verdict==="mark"?left:verdict;
     if (release) { if (v) commit(v,pos.velocity); else settle(); return; }
     if (Math.abs(dx)<Math.abs(dy) && !card.style.transform) return;

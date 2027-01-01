@@ -1,6 +1,6 @@
 import { reduceMotion, resource, signal, Text, Video, View, type VideoRef } from "nsh";
 import { Slider } from "nsh/base";
-import { swipe, swipeDuration, type FileRow, type Source, type ViewerPage, type Verdict } from "../session";
+import { releaseSpeed, swipe, swipeDuration, type FileRow, type Source, type ViewerPage, type Verdict } from "../session";
 import { Action, Icon, Note } from "./controls";
 
 function clock(n:number) {
@@ -15,9 +15,10 @@ export function InlinePlayer(p:{
   const paused=signal(false), ended=signal(false), failed=signal(false);
   const elapsed=signal(0), length=signal(0), seeking=signal<number|null>(null);
   const x=signal(0), dragging=signal(false);
+  const cue=signal("");
   const audio=()=>p.item.family==="audio";
   let player:VideoRef|undefined;
-  let start:{id:number;x:number;y:number;time:number}|undefined, width=360;
+  let start:{id:number;x:number;y:number;time:number;last:number;velocity:number}|undefined, width=360;
   const slide=()=>p.exit?(p.exit==="keep"?1:-1)*(width+96):x();
   const media=resource(()=>({rev:p.rev,index:p.item.index}),async key=>{
     const raw=await p.source.inspect(key.rev,key.index,0);
@@ -34,6 +35,7 @@ export function InlinePlayer(p:{
   }
   function cancel() {
     start=undefined;
+    cue.set("");
     dragging.set(false);
     x.set(0);
   }
@@ -60,15 +62,22 @@ export function InlinePlayer(p:{
             transitionProperty:"transform",transitionDuration:dragging() || reduceMotion()?0:swipeDuration()}}
           onTouchStartCapture={e=>{
             if(e.touches.length>1) return cancel();
-            start={id:e.identifier,x:e.pageX,y:e.pageY,time:e.timestamp};
+            start={id:e.identifier,x:e.pageX,y:e.pageY,time:e.timestamp,last:e.pageX,velocity:0};
             dragging.set(true);
           }}
-          onTouchMoveCapture={e=>{if(start && start.id===e.identifier)x.set(e.pageX-start.x);}}
+          onTouchMoveCapture={e=>{
+            if (!start || start.id!==e.identifier) return;
+            releaseSpeed(start,e.pageX,e.timestamp);
+            const dx=e.pageX-start.x;
+            x.set(dx);
+            const verdict=swipe(dx,e.pageY-start.y,width);
+            cue.set(verdict==="keep"?"Оставить":verdict?(p.item.canMark?"Убрать":"Пропуск"):"");
+          }}
           onTouchCancelCapture={cancel}
           onTouchEndCapture={e=>{
             if (!start || start.id!==e.identifier) return;
             const dx=e.pageX-start.x;
-            const verdict=swipe(dx,e.pageY-start.y,width,dx/Math.max(8,e.timestamp-start.time));
+            const verdict=swipe(dx,e.pageY-start.y,width,releaseSpeed(start,e.pageX,e.timestamp));
             cancel();
             if(verdict) p.decide(verdict==="mark" && !p.item.canMark?"skip":verdict);
           }}>
@@ -88,6 +97,7 @@ export function InlinePlayer(p:{
             </View>
           </If>
         </View>
+        <If when={!!cue()}><Text class="text-center text-foreground font-bold">{cue()}</Text></If>
         <View class="flex-row items-center gap-3">
           <Note text={clock(seeking()??elapsed())}/>
           <Slider class="flex-1" trackClass="h-12 justify-center" indicatorClass="h-1.5 bg-muted rounded-full"

@@ -366,3 +366,28 @@ test("Continue restores a shuffled month after another filter and global review"
   await see("Продолжить")
   assert.equal(model().state.resume,null)
 })
+
+test("Short drag shows no ready cue, hold cancels, double tap commits once",async t=>{
+  const {page,click,see,model}=await setup(t,{reduced:false})
+  await click(/^За всё время/)
+  await see("Первый.jpg")
+  const cue=await page.locator(".preview").evaluate(card=>{
+    const start=performance.now()
+    const fire=(type,x,dt)=>{
+      const e=new PointerEvent(type,{bubbles:true,pointerId:1,isPrimary:true,clientX:x,clientY:200})
+      Object.defineProperty(e,"timeStamp",{value:start+dt})
+      card.dispatchEvent(e)
+    }
+    card.setPointerCapture=()=>{}
+    fire("pointerdown",150,0)
+    fire("pointermove",200,40)
+    const ready=document.querySelector(".deck").dataset.ready
+    fire("pointerup",200,140)
+    return ready
+  })
+  assert.equal(cue,undefined)
+  assert.equal(model().state.cursor,0)
+  await page.getByRole("button",{name:"Убрать",exact:true}).evaluate(b=>{b.click();b.click()})
+  await see("Второй.mp4")
+  assert.equal(model().state.cursor,1)
+})

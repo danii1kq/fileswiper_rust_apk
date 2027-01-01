@@ -1,12 +1,19 @@
 import { expect, open, test } from "nsh/test";
 import { controller, initial, type Model } from "./src/controller";
-import { fileCount, periodName, size, swipe, type Source } from "./src/session";
+import { fileCount, periodName, size, releaseSpeed, swipe, type Source } from "./src/session";
 import { fixture } from "./src/test/fixture";
 
 test("размеры и пороги свайпа",()=>{
   expect(size(1520000000)).toBe("1,5 ГБ");
   expect(periodName("unknown")).toBe("Без даты");
   expect([1,3,11,14,21].map(fileCount).join(", ")).toBe("1 файл, 3 файла, 11 файлов, 14 файлов, 21 файл");
+  const sample={time:0,last:0,velocity:0};
+  releaseSpeed(sample,50,40);
+  expect(swipe(50,0,390)).toBe(null);
+  expect(swipe(50,0,390,releaseSpeed(sample,50,40))).toBe("keep");
+  expect(swipe(50,0,390,releaseSpeed(sample,50,140))).toBe(null);
+  releaseSpeed(sample,80,155);
+  expect(swipe(55,0,390,releaseSpeed(sample,55,165))).toBe(null);
   expect(swipe(70,0,390)).toBe(null);
   expect(swipe(48,4,390,.8)).toBe("keep");
   expect(swipe(-48,4,390,-.8)).toBe("mark");
