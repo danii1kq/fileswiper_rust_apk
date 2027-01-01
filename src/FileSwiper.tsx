@@ -22,7 +22,7 @@ function Surface(p:{model:Model; app:ReturnType<typeof controller>; source:Sourc
         waiting.delete(period);
         const image=await p.app.cover(request);
         if (request.rev===p.model.state.rev && lifecycle()==="active")
-          web?.postMessage(JSON.stringify({cover:true,period,rev:request.rev,image}));
+          web?.postMessage(JSON.stringify({cover:true,period,index:request.index,rev:request.rev,image}));
       }
     } finally { decoding=false; }
   }
@@ -33,10 +33,11 @@ function Surface(p:{model:Model; app:ReturnType<typeof controller>; source:Sourc
     try { command=JSON.parse(raw); } catch { return; }
     if (!command) return;
     if (command.action==="cover" || command.action==="unload") {
-      if (!command.period || command.rev!==p.model.state.rev) return;
-      if (command.action==="unload") waiting.delete(command.period);
-      else if (waiting.size<12) {
-        waiting.set(command.period,command);
+      const key=command.index===undefined?command.period:"file:"+command.index;
+      if (!key || command.rev!==p.model.state.rev) return;
+      if (command.action==="unload") waiting.delete(key);
+      else if (waiting.size<32) {
+        waiting.set(key,command);
         void pump();
       }
     } else void p.app.receive(command);
@@ -101,7 +102,7 @@ export function FileSwiper(p:{library:Source}) {
       <If when={native()} else={<Surface model={model()} app={app} source={p.library}/>}>
         <View class="flex-1 px-4">
           <If when={model().notice}><Note text={model().notice}/></If>
-          <If when={model().page==="inspect" ? state().current : null}>{item=>
+          <If when={model().page==="inspect" ? (model().inspected??state().current) : null}>{item=>
             <Viewer source={p.library} rev={state().rev} item={item()} back={app.back}
               folder={()=>void app.folder()} external={()=>void app.external()}/>
           }</If>

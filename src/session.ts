@@ -29,7 +29,7 @@ export type Snapshot = {
   rev:number; device:boolean; count:number; family:string; sort:Sort; period:string;
   cursor:number; total:number; current:FileRow|null; next:number|null;
   nextFamily:FileRow["family"]|null; undoVerdict:Verdict|null;
-  canUndo:boolean; markCount:number; scopeCount:number; marks:FileRow[]; interrupted?:boolean; confirmed?:number; failed?:number;
+  canUndo:boolean; markCount:number; scopeCount:number; marks:FileRow[]; reviewOpen?:boolean; interrupted?:boolean; confirmed?:number; failed?:number;
 };
 export type Source = {
   run(revision:number, request:string):Promise<string>;

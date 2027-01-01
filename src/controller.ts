@@ -4,10 +4,11 @@ export type Page = "months" | "options" | "deck" | "inspect" | "review" | "confi
 export type Model = {
   page:Page; state:Snapshot; groups:Period[]; busy:boolean; notice:string;
   error:boolean; preview:string; nextPreview:string; loadingPreview:boolean; playing:boolean;
+  inspected?:Snapshot["current"]; reviewScroll?:number;
   globalReview?:boolean; playerExit?:Verdict;
 };
 export type Command = {
-  action:string; rev:number; index?:number; family?:string; sort?:string; period?:string;
+  action:string; rev:number; index?:number; offset?:number; family?:string; sort?:string; period?:string;
 };
 
 export const initial:Model = {
@@ -52,7 +53,7 @@ export function controller(source:Source, publish:(m:Model)=>void, announce:(tex
   function go(page:Page) {
     if (model.busy) return;
     if (model.page==="review" && page!=="confirm") update({state:{...model.state,marks:[]}});
-    update({page,notice:"",preview:"",nextPreview:"",loadingPreview:false,playing:false});
+    update({page,inspected:page==="inspect"?model.inspected:null,notice:"",preview:"",nextPreview:"",loadingPreview:false,playing:false});
     if (page==="months") void periods();
     preview();
   }
@@ -62,7 +63,7 @@ export function controller(source:Source, publish:(m:Model)=>void, announce:(tex
     if (model.playing) { go("deck"); return true; }
     if (error) { void run("load"); return true; }
     if (page==="months") return false;
-    go(page==="confirm"?"review":page==="review"?fromTray:page==="inspect"?"deck":"months");
+    go(page==="confirm"?"review":page==="review"?fromTray:page==="inspect"?(model.inspected?"review":"deck"):"months");
     return true;
   }
 
@@ -87,7 +88,7 @@ export function controller(source:Source, publish:(m:Model)=>void, announce:(tex
         globalReview=false;
         page="review";
       }
-      if (page==="review" && (finishedMonth || typeof command==="string")) {
+      if (page==="review" && (finishedMonth || (typeof command==="string" && !state.reviewOpen))) {
         state=JSON.parse(await source.run(state.rev,JSON.stringify({action:"review",global:globalReview})));
       }
       if (page==="review" && !(globalReview?state.markCount:state.scopeCount)) page=fromTray;
@@ -96,7 +97,7 @@ export function controller(source:Source, publish:(m:Model)=>void, announce:(tex
       if (interrupted) notice="Проверьте список. Прерванная операция не повторялась.";
       const advance=page==="deck" && decided
         && state.current?.index===model.state.next;
-      update({state,page,globalReview,notice,preview:advance?model.nextPreview:"",nextPreview:"",loadingPreview:false,playing:false,playerExit:undefined});
+      update({state,page,inspected:null,globalReview,notice,preview:advance?model.nextPreview:"",nextPreview:"",loadingPreview:false,playing:false,playerExit:undefined});
       if (page==="months" || page==="options") await periods();
       if (state.confirmed!==undefined) announce(`В корзине: ${state.confirmed}. Без подтверждения: ${state.failed}.`);
       if (decided)
@@ -132,7 +133,8 @@ export function controller(source:Source, publish:(m:Model)=>void, announce:(tex
     }
   }
   function folder() {
-    if (model.state.current) return run("folder:"+model.state.current.index,model.page);
+    const file=model.inspected??model.state.current;
+    if (file) return run("folder:"+file.index,model.inspected?"review":model.page);
   }
   async function playManual(rev:number,index:number) {
     update({busy:true,notice:""});
@@ -150,7 +152,7 @@ export function controller(source:Source, publish:(m:Model)=>void, announce:(tex
     if (model.busy) { reload=true; return; }
     reload=false;
     const page=model.page;
-    return run("load",page==="confirm"?"review":page==="result"?"months":page);
+    return run("load",page==="confirm" || !!model.inspected?"review":page==="result"?"months":page);
   }
   function receive(c:Command) {
     const {page,state,busy}=model;
@@ -168,14 +170,29 @@ export function controller(source:Source, publish:(m:Model)=>void, announce:(tex
       return run({action:"order",family:state.family,sort:state.sort,period:c.period},"deck");
     if ((home || page==="deck") && c.action==="review" && (home?state.markCount:state.scopeCount)) {
       fromTray=home?"months":"deck";
-      update({globalReview:home});
+      update({globalReview:home,reviewScroll:0});
       return run({action:"review",global:home},"review");
     }
     if (c.action==="nextBatch" && (page==="result" || (page==="review" && !state.marks.length))
         && (model.globalReview?state.markCount:state.scopeCount))
-      return run({action:"review",global:!!model.globalReview},"review");
+      {
+        update({reviewScroll:0});
+        return run({action:"review",global:!!model.globalReview},"review");
+      }
     if (page==="review" && state.marks.length) {
-      if (c.action==="continue") return go("confirm");
+      const offset=Number.isFinite(c.offset)?Math.max(0,Math.min(100000,c.offset!)):0;
+      if (c.action==="continue") {
+        update({reviewScroll:offset});
+        return go("confirm");
+      }
+      if (c.action==="inspect") {
+        const inspected=state.marks.find(r=>r.index===c.index);
+        if (inspected) {
+          update({reviewScroll:offset,inspected});
+          go("inspect");
+        }
+        return;
+      }
       if (c.action==="unmark" && state.marks.some(r=>r.index===c.index))
         return run({action:"keep",index:c.index},"review");
     }
@@ -199,6 +216,13 @@ export function controller(source:Source, publish:(m:Model)=>void, announce:(tex
   }
 
   async function cover(c:Command) {
+    if (model.page==="review" && c.index!==undefined) {
+      const visible=()=>!background && !model.busy && model.page==="review" && c.rev===model.state.rev;
+      const row=model.state.marks.find(r=>r.index===c.index);
+      if (!visible() || !row || (row.family!=="photo" && row.family!=="video")) return "";
+      const data=await source.preview(c.rev,row.index).catch(()=>"");
+      return visible() && data?.startsWith("data:image/")?data:"";
+    }
     if (!eligible(c) || !c.period) return "";
     const group=model.groups.find(g=>g.period===c.period);
     if (!group) return "";
@@ -213,7 +237,10 @@ export function controller(source:Source, publish:(m:Model)=>void, announce:(tex
   return {
     receive, resume, folder, back, cover,
     pause(){background=true; previewId++;},
-    external(){if (model.page==="inspect" && model.state.current) return run("viewer:"+model.state.current.index,"deck");},
+    external(){
+      const file=model.inspected??model.state.current;
+      if (model.page==="inspect" && file) return run("viewer:"+file.index,model.inspected?"review":"deck");
+    },
     confirm(){
       if (!background && model.page==="confirm" && model.state.marks.length)
         return run({action:"confirm",indices:model.state.marks.map(r=>r.index)},"result");

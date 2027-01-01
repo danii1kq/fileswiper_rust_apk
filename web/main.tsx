@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState, type ReactNode } from "react";
+import { useLayoutEffect, useEffect, useRef, useState, type ReactNode } from "react";
 import { createRoot } from "react-dom/client";
 import { App, Page, Navbar, Button, Chip, List, ListItem, Progressbar, Sheet, Radio, Preloader } from "konsta/react";
 import { ArrowLeft, AudioLines, Check, ArrowRight, ArrowUpRight, Clapperboard, FileText, Files, Folder, FolderSearch, Image, Layers, RefreshCw, SlidersHorizontal, Trash2, Undo2, X } from "lucide-react";
@@ -191,27 +191,59 @@ function NextBatch({m,send}:Props) {
   </Button>;
 }
 
+function Thumbnail({row,m,send}:Props & {row:Screen["state"]["marks"][number]}) {
+  const ref=useRef<HTMLSpanElement>(null);
+  const [image,setImage]=useState("");
+  const Icon=types[row.family];
+  useEffect(()=>{
+    if (m.busy || (row.family!=="photo" && row.family!=="video")) return;
+    let visible=false;
+    const observer=new IntersectionObserver(([entry])=>{
+      visible=entry.isIntersecting;
+      if (!visible) setImage("");
+      send(visible?"cover":"unload",{index:row.index});
+    },{rootMargin:"180px"});
+    const receive=(event:Event)=>{
+      const data=(event as CustomEvent).detail;
+      if (visible && data.rev===m.state.rev && data.index===row.index && data.image) setImage(data.image);
+    };
+    window.addEventListener("month-cover",receive);
+    observer.observe(ref.current!);
+    return ()=>{observer.disconnect();window.removeEventListener("month-cover",receive);};
+  },[m.busy,m.state.rev,row.index,row.family]);
+  return <span ref={ref} className="thumbnail" aria-hidden>
+    {image?<img src={image} alt="" draggable={false} onError={()=>setImage("")}/>:<Icon/>}
+    {!!image && row.family==="video" && <Clapperboard size={16}/>}
+  </span>;
+}
+
 function Review({m,send}:Props) {
+  const scroll=useRef<HTMLDivElement>(null);
+  useLayoutEffect(()=>{scroll.current!.scrollTop=m.reviewScroll??0;},[m.reviewScroll]);
   const {marks:rows,family,period,markCount,scopeCount}=m.state;
   const count=m.globalReview?markCount:scopeCount;
   return <section className="column enter">
     <Header m={m} send={send}/>
-    <div className="scroll">
+    <div className="scroll" ref={scroll}>
       <div className="summary">
         <small>{m.globalReview?"Все отметки":periodName(period)+" · "+filterName(family)}</small>
         <h1>{rows.length?totalSize(rows):"Группа пуста"}</h1>
         <p>{rows.length<count?`На проверке ${rows.length} из ${count}`:fileCount(rows.length)} · Пока всё на месте</p>
       </div>
-      <List dividers className="dates">
-        {rows.map(row=>{
-          const Icon=types[row.family];
-          return <ListItem key={row.index} className="review-file" title={row.name} strongTitle={false} media={<Icon/>}
-            subtitle={<span className="secondary">{fileDate(row).detail}<br/>{fileInfo(row)}</span>}
-            after={<Tool label={"Оставить "+row.name} press={()=>send("unmark",{index:row.index})}><Undo2/></Tool>}/>;
-        })}
-      </List>
+      <ul className="review-list">
+        {rows.map(row=><li key={row.index} className="review-file">
+          <button className="review-open" aria-label={"Просмотреть "+row.name}
+            onClick={()=>send("inspect",{index:row.index,offset:scroll.current?.scrollTop})}>
+            <Thumbnail key={m.state.rev+":"+row.index} row={row} m={m} send={send}/>
+            <span className="review-meta">
+              <strong>{row.name}</strong><small>{fileDate(row).detail}</small><small>{fileInfo(row)}</small>
+            </span>
+          </button>
+          <Tool label={"Оставить "+row.name} press={()=>send("unmark",{index:row.index})}><Undo2/></Tool>
+        </li>)}
+      </ul>
     </div>
-    <div className="actions">{rows.length?<Button large rounded disabled={m.busy} onClick={()=>send("continue")}>Продолжить</Button>:<NextBatch m={m} send={send}/>}</div>
+    <div className="actions">{rows.length?<Button large rounded disabled={m.busy} onClick={()=>send("continue",{offset:scroll.current?.scrollTop})}>Продолжить</Button>:<NextBatch m={m} send={send}/>}</div>
   </section>;
 }
 

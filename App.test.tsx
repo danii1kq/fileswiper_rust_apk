@@ -293,3 +293,23 @@ test("105 отметок, отмена 101 и проверка 99 плюс 5",as
   expect(view().state.marks.length).toBe(5);
   expect(view().page).toBe("review");
 });
+
+test("просмотр из корзины проверяет группу и игнорирует опоздавшую картинку",async()=>{
+  const source=fixture();
+  const {host,view,send}=await session(source);
+  await send("open");
+  await send("mark",0);
+  await send("review");
+  await send("inspect",1);
+  expect(view().page).toBe("review");
+  let finish!:(image:string)=>void;
+  source.preview=()=>new Promise<string>(resolve=>{finish=resolve;});
+  const result=host.cover({action:"cover",index:0,rev:view().state.rev});
+  await send("inspect",0);
+  finish("data:image/png;base64,late");
+  expect(await result).toBe("");
+  expect(view().inspected?.index).toBe(0);
+  host.back();
+  expect(view().page).toBe("review");
+  expect(view().state.current?.index).toBe(1);
+});

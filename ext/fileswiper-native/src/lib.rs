@@ -99,6 +99,9 @@ impl Library {
                         rows
                     };
                     next.replace(files, device, &zone);
+                    if !request_device {
+                        next.restore_review(&state, &zone);
+                    }
                 } else {
                     if revision != state.revision {
                         return Err("stale".into());

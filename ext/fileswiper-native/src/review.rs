@@ -285,6 +285,22 @@ impl Review {
             .collect()
     }
 
+    // Returning from the viewer can reorder the catalogue. Preserve just the
+    // versions the person actually saw, even if a group now has fewer rows.
+    pub fn restore_review(&mut self, prior: &Self, zone: &str) {
+        if self.device != prior.device || self.family != prior.family || self.period != prior.period
+        {
+            return;
+        }
+        self.review_global = prior.review_global;
+        self.batch.clone_from(&prior.batch);
+        self.batch = self
+            .review_indices(zone)
+            .into_iter()
+            .map(|i| self.catalogue[i].key())
+            .collect();
+    }
+
     pub fn apply(&mut self, command: Command, zone: &str) -> Result<(), String> {
         if !self.pending.is_empty() {
             return Err("pending".into());
@@ -487,7 +503,7 @@ impl Review {
         json!({"rev":self.revision,"device":self.device,"interrupted":self.interrupted,
             "count":self.catalogue.len(),"family":self.family,"sort":self.sort,"period":self.period,
             "current":current.map(row),"next":next,"marks":self.review_indices(zone).into_iter().map(row).collect::<Vec<_>>(),
-            "markCount":self.mark_count,"scopeCount":self.scope_count,"cursor":self.done,"total":self.total,
+            "reviewOpen":self.review_global.is_some(),"markCount":self.mark_count,"scopeCount":self.scope_count,"cursor":self.done,"total":self.total,
             "nextFamily":next.map(|&i| &self.catalogue[i].family),
             "canUndo":undo.is_some(),"undoVerdict":undo})
     }
@@ -1002,6 +1018,10 @@ mod tests {
                     r.apply(Command::Keep { index }, "UTC").unwrap();
                     assert_eq!(indices, r.review_indices("UTC"));
                     assert_eq!(r.scope_count, 104);
+                    let previous = r.clone();
+                    r.replace(previous.catalogue.as_ref().clone(), true, "UTC");
+                    r.restore_review(&previous, "UTC");
+                    assert_eq!(r.review_indices("UTC"), indices);
                 }
                 batches.push(indices.len());
                 r.apply(Command::Confirm { indices }, "UTC").unwrap();

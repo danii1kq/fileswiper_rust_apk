@@ -92,7 +92,17 @@ small,.secondary {font-size:.875rem;}
 .dates button:not(.tool),.choices button {text-align:left;}
 .choices button {width:100%;}
 .choices svg,.dates svg {width:22px;height:22px;}
-.review-file {overflow-wrap:anywhere;}
+.review-list {padding:0 12px;}
+.review-file {display:flex;align-items:center;border-top:1px solid color-mix(in srgb,var(--sub) 20%,transparent);}
+.review-open {display:flex;align-items:center;flex:1;min-width:0;gap:12px;padding:12px 4px;text-align:left;border-radius:14px;}
+.review-open:active {background:var(--panel);}
+.thumbnail {position:relative;display:grid;place-items:center;flex:none;width:clamp(54px,17vw,76px);aspect-ratio:1;border-radius:13px;overflow:hidden;background:var(--panel);color:var(--key);}
+.thumbnail img {width:100%;height:100%;object-fit:cover;position:absolute;}
+.thumbnail img+svg {position:absolute;bottom:4px;right:4px;color:white;background:#000a;border-radius:4px;}
+.review-meta {display:grid;min-width:0;gap:3px;line-height:1.35;overflow-wrap:anywhere;}
+.review-meta strong {display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:2;overflow:hidden;}
+.review-meta small {font-size:.79rem;}
+.summary h1 {margin-top:6px;}
 .review-file .tool svg {color:var(--key);}
 .albums {padding:0 16px 24px;}
 .quick {display:flex;gap:14px;min-height:80px;padding:12px 18px;background:var(--punch);color:var(--black);border-radius:22px;justify-content:flex-start;transition:transform .16s;}

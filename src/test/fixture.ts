@@ -26,7 +26,7 @@ return {
   async preview(){return null;},
   async playSelected(){return false;},
   async inspect(rev,index,page){
-    if (index!==view.current?.index || rev!==view.rev) throw Error("stale");
+    if ((index!==view.current?.index && !view.marks.some(r=>r.index===index)) || rev!==view.rev) throw Error("stale");
     if (index===0) return JSON.stringify({kind:"image",data:image,pages:1});
     if (index===1) return JSON.stringify({kind:"video",data:"content://media/external/file/1",pages:1});
     if (index===2 && page<2) return JSON.stringify({kind:"pdf",data:image,pages:2});

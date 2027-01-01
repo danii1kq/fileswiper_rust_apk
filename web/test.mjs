@@ -12,14 +12,14 @@ const {fixture,controller}=await import("data:text/javascript;base64,"+Buffer.fr
 const browser=await chromium.launch({executablePath:process.env.CHROME_PATH})
 after(()=>browser.close())
 
-async function setup(t,{width=390,height=820,dark=false,font=1,reduced=true,screenshot=false}={}) {
+async function setup(t,{width=390,height=820,dark=false,font=1,reduced=true,screenshot=false,extra=[]}={}) {
   const page=await browser.newPage({viewport:{width,height},hasTouch:true})
   page.setDefaultTimeout(3500)
   const errors=[]
   page.on("pageerror",err=>errors.push(err.message))
   page.on("request",r=>{ if(r.url().startsWith("http"))errors.push(r.url()) })
   t.after(async()=>{await page.close();assert.deepEqual(errors,[])})
-  const source=fixture()
+  const source=fixture(extra)
   if (screenshot) {
     const run=source.run
     source.run=async(...args)=>{
@@ -49,7 +49,7 @@ async function setup(t,{width=390,height=820,dark=false,font=1,reduced=true,scre
     if (c.action!=="cover") return app.receive(c)
     const image=await app.cover(c)
     await page.evaluate(data=>window.dispatchEvent(new MessageEvent("message",{data})),
-      JSON.stringify({cover:true,period:c.period,rev:c.rev,image}))
+      JSON.stringify({cover:true,index:c.index,period:c.period,rev:c.rev,image}))
   })
   await page.addInitScript(()=>{window.nsh={postMessage:data=>window.native(data)}})
   await page.goto(new URL("dist/index.html",import.meta.url).href)
@@ -254,6 +254,11 @@ test("Review and native confirmation boundary",async t=>{
   await click("К удалению: 1")
   await see("Продолжить")
   await shot("review-light")
+  await click("Просмотреть Первый.jpg")
+  assert.equal(model().inspected.index,0)
+  assert.equal(model().state.current.index,1)
+  app.back()
+  await see("Продолжить")
   await click("Оставить Первый.jpg")
   await see("Второй.mp4")
   await click("Убрать")
@@ -312,4 +317,28 @@ for(const [width,height,font] of [[320,640,1.3],[740,360,1]])test("Controls at "
     const box=await page.getByRole("button",{name,exact:true}).boundingBox()
     assert.ok(box.height>=48 && box.width>=48 && box.x>=0 && box.x+box.width<=width && box.y+box.height<=height,name)
   }
+})
+
+test("Review restores the tapped row after inspecting a finished month",async t=>{
+  const extra=Array.from({length:18},(_,i)=>({
+    name:"Screenshot_Chrome_20260215_133700_Long_Name_"+i+".png",index:i+5,month:"2026-02",
+    family:"photo",album:"Screenshots",date:null,size:"2000000",canMark:true
+  }))
+  const {app,page,model,click,shot,see}=await setup(t,{dark:true,width:320,height:640,font:1.3,extra})
+  await click(/^Февраль/)
+  for (const r of extra) await app.receive({action:"mark",index:r.index,rev:model().state.rev})
+  await see("Продолжить")
+  const last=page.getByRole("button",{name:"Просмотреть "+extra.at(-1).name})
+  await last.scrollIntoViewIfNeeded()
+  const top=await page.locator(".scroll").evaluate(node=>node.scrollTop)
+  assert.ok(top>0)
+  await last.click()
+  assert.equal(model().inspected.index,22)
+  assert.equal(model().state.current,null)
+  app.back()
+  await see("Продолжить")
+  assert.equal(await page.locator(".scroll").evaluate(node=>node.scrollTop),top)
+  await shot("review-narrow")
+  await click("Оставить "+extra.at(-1).name)
+  assert.equal(model().state.scopeCount,17)
 })
