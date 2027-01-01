@@ -24,7 +24,7 @@
 </p>
 
 <p align="center">
-  <sub>FileSwiper 1.5.1 · Russian interface · Light and dark themes · Sample data in NSH and Chromium</sub>
+  <sub>FileSwiper 1.6.0 · Russian interface · Light and dark themes · Sample data in NSH and Chromium</sub>
 </p>
 
 ## How it works
@@ -46,7 +46,11 @@ Combine types such as photos and videos. Use **Все** to reset the filter. [Pr
 
 Drag [left](docs/screenshots/swipe-left.png) or [right](docs/screenshots/swipe-right.png) to uncover the next card. Release when the corresponding button grows, or tap the button directly. Undo brings the file back from the same side. Reduced motion disables the flight.
 
-The final decision in a month opens the shared review list if any files are marked. Go back to undo the last decision. With an empty list you see the completion screen instead.
+The last swipe in a month opens only that month's marks for the active file types. If there are none, you can undo the last decision on the completion screen. The trash icon on the home screen always opens all marks, including other months and types.
+
+Swipe as many files as you want. Review up to 100 per confirmation. Tap a thumbnail to inspect a file, then go back to the same row. Removing a mark never adds another file to the group. For 105 photos, keeping one of the first 100 leaves 99 to confirm and 5 to review separately. Unconfirmed files stay marked.
+
+[Продолжить](docs/screenshots/resume-dark.png) returns to the last unfinished selection with its original month, file types, and order, even after changing the home filters.
 
 ### Built-in viewer
 
