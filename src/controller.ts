@@ -165,7 +165,9 @@ export function controller(source:Source, publish:(m:Model)=>void, announce:(tex
     if (home && c.action==="options") return go("options");
     if (home && c.action==="filter" && typeof c.family==="string" && typeof c.sort==="string" &&
         validFilter(c.family) && Object.hasOwn(orders,c.sort))
-      return run({action:"order",family:c.family,sort:c.sort,period:""});
+      return run({action:"filter",family:c.family,sort:c.sort});
+    if (page==="months" && c.action==="resume" && state.resume)
+      return run({action:"resume"},"deck");
     if (page==="months" && c.action==="open" && model.groups.some(g=>g.period===c.period))
       return run({action:"order",family:state.family,sort:state.sort,period:c.period},"deck");
     if ((home || page==="deck") && c.action==="review" && (home?state.markCount:state.scopeCount)) {

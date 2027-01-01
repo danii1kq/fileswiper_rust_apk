@@ -112,17 +112,19 @@ pub async fn pick(family: String) -> Result<Vec<Item>, String> {
 /// Revalidates every item against its provider. Revoked, missing or changed
 /// rows are refreshed; rows that no longer pass validation are removed.
 pub fn refresh(items: &[Item]) -> Vec<Item> {
+    refresh_checked(items).unwrap_or_default()
+}
+
+// Only a successful scan may replace the saved manual selection. A revoked
+// grant returns Ok(None), while a provider failure must not erase history.
+pub fn refresh_checked(items: &[Item]) -> Option<Vec<Item>> {
     if items.is_empty() {
-        return Vec::new();
+        return Some(Vec::new());
     }
-    let Some(ctx) = android_context() else {
-        return Vec::new();
-    };
+    let ctx = android_context()?;
     with_env_quiet(|env| {
         let context = context_obj(ctx);
-        let Some(resolver) = resolver_for(env, &context) else {
-            return Vec::new();
-        };
+        let resolver = resolver_for(env, &context)?;
         let mut out = Vec::with_capacity(items.len());
         for item in items {
             if item.id.is_empty() {
@@ -134,12 +136,15 @@ pub fn refresh(items: &[Item]) -> Vec<Item> {
             match loaded {
                 Ok(Some(item)) => out.push(item),
                 Ok(None) => {}
-                Err(_) => clear(env),
+                Err(_) => {
+                    clear(env);
+                    return None;
+                }
             }
         }
-        out
+        Some(out)
     })
-    .unwrap_or_default()
+    .flatten()
 }
 
 /// Releases persistable read access for the supplied items. Transient grants
@@ -822,7 +827,7 @@ fn query_openable(
         )?
         .l()?;
     if cursor.is_null() {
-        return Ok(None);
+        return Err(nsh::jni::errors::Error::NullPtr("openable cursor"));
     }
 
     let read = (|| -> nsh::jni::errors::Result<Option<(Option<String>, Option<i64>)>> {

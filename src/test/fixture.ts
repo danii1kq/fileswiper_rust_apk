@@ -43,6 +43,9 @@ return {
     const cmd=JSON.parse(request);
     const next={...view,rev:rev+1,marks:[] as FileRow[]};
     const marked=(r:FileRow)=>decisions.get(r.index)==="mark";
+    const filter=cmd.action==="filter";
+    if (filter) {cmd.action="order";cmd.period="";}
+    if (cmd.action==="resume" && view.resume) Object.assign(cmd,view.resume,{action:"order"});
     switch (cmd.action) {
       case "review":
         next.marks=(cmd.global?rows:queue).filter(marked).slice(0,100);
@@ -92,6 +95,9 @@ return {
     const previous=history[history.length-1];
     next.canUndo=!!previous;
     next.undoVerdict=previous?(decisions.get(previous.index)==="mark"?"mark":"keep"):null;
+    if (!filter && ["order","decide","undo","restart"].includes(cmd.action)) {
+      next.resume=remaining.length?{family:next.family,period:next.period,sort:next.sort,remaining:remaining.length}:null;
+    }
     next.markCount=rows.filter(marked).length;
     next.scopeCount=queue.filter(marked).length;
     view=next;

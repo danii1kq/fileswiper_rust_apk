@@ -81,11 +81,19 @@ impl Library {
                 let granted = android::device::granted();
                 let mut next;
                 if command == "load" {
-                    let device = state.load_device(
+                    let mut device = state.load_device(
                         granted,
                         request_device,
                         picked.as_ref().is_some_and(|files| !files.is_empty()),
                     );
+                    if device && !request_device && state.revision == 0 {
+                        let manual = db.read::<Review>("selected")?;
+                        if !manual.items.is_empty()
+                            && manual.last_used > db.read::<Review>("device")?.last_used
+                        {
+                            device = false;
+                        }
+                    }
                     let scope = if device { "device" } else { "selected" };
                     if !granted {
                         db.forget("device")?;
@@ -95,7 +103,7 @@ impl Library {
                         android::device::scan()?
                     } else {
                         let mut rows = picked.unwrap_or_default();
-                        rows.extend(android::refresh(&next.items));
+                        rows.extend(android::refresh_checked(&next.items).ok_or("provider")?);
                         rows
                     };
                     next.replace(files, device, &zone);
@@ -122,6 +130,10 @@ impl Library {
                     }
                 }
                 let source = if next.device { "device" } else { "selected" };
+                next.last_used = std::time::SystemTime::now()
+                    .duration_since(std::time::UNIX_EPOCH)
+                    .unwrap_or_default()
+                    .as_millis() as u64;
                 save(&db, source, &mut next)?;
                 if command == "disconnect" {
                     android::disconnect(&state.items);

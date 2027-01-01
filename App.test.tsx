@@ -314,3 +314,20 @@ test("просмотр из корзины проверяет группу и и
   expect(view().state.marks[0].index).toBe(0);
   expect(view().state.current?.index).toBe(1);
 });
+
+test("продолжение после фильтра и перезапуска",async()=>{
+  const source=fixture();
+  const {host,view,send}=await session(source);
+  await host.receive({action:"filter",family:"photo,video",sort:"shuffle",rev:view().state.rev});
+  await host.receive({action:"open",period:"2026-01",rev:view().state.rev});
+  await send("keep",1);
+  host.back();
+  await host.receive({action:"filter",family:"audio",sort:"oldest",rev:view().state.rev});
+  const restored=await session(source);
+  await restored.send("resume");
+  expect(restored.view().state.current?.index).toBe(0);
+  expect(restored.view().state.sort).toBe("shuffle");
+  expect(restored.view().state.family).toBe("photo,video");
+  await restored.send("keep",0);
+  expect(restored.view().state.resume).toBe(null);
+});

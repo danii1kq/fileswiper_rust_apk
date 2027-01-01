@@ -27,6 +27,11 @@ pub enum Command {
         verdict: Verdict,
     },
     Undo,
+    Filter {
+        family: String,
+        sort: String,
+    },
+    Resume,
     Review {
         global: bool,
     },
@@ -44,6 +49,18 @@ pub enum Command {
     },
 }
 
+#[derive(Clone, Serialize, Deserialize)]
+struct Selection {
+    device: bool,
+    family: String,
+    sort: String,
+    period: String,
+    seed: Option<u64>,
+    current: String,
+    next: Option<String>,
+    remaining: usize,
+}
+
 // Only SAF selections need persisted file metadata. MediaStore is the source of
 // truth for the device catalogue. A swipe never copies or serializes that list.
 #[derive(Clone, Default, Serialize, Deserialize)]
@@ -55,6 +72,8 @@ pub struct Review {
     family: String,
     sort: String,
     order_initialized: bool,
+    resume: Option<Selection>,
+    pub last_used: u64,
     shuffle_seed: Option<u64>,
     period: String,
     pending: Vec<String>,
@@ -134,6 +153,72 @@ impl Review {
         self.log
             .retain_accessible(&self.positions.keys().cloned().collect());
         self.select(zone);
+        if let Some(saved) = self.resume.as_mut() {
+            let remaining = self
+                .positions
+                .iter()
+                .filter(|(key, i)| {
+                    let item = &self.catalogue[**i];
+                    !self.log.decisions.contains_key(*key)
+                        && (saved.family == "all"
+                            || saved.family.split(',').any(|k| k == item.family))
+                        && (saved.period.is_empty() || month(item, zone) == saved.period)
+                })
+                .count();
+            saved.remaining = remaining;
+            if remaining == 0 || saved.device != device {
+                self.resume = None;
+            }
+        } else if self.log.book().is_some_and(|b| b.cursor > 0) {
+            // A pre-1.6 snapshot only has its active queue.
+            self.remember();
+        }
+    }
+
+    fn remember(&mut self) {
+        self.resume = self.log.book().and_then(|book| {
+            Some(Selection {
+                device: self.device,
+                family: self.family.clone(),
+                sort: self.sort.clone(),
+                period: self.period.clone(),
+                seed: self.shuffle_seed,
+                current: book.current()?.into(),
+                next: book.queue.get(book.cursor + 1).cloned(),
+                remaining: self.total.saturating_sub(self.done),
+            })
+        });
+    }
+
+    fn resume_selection(&mut self, zone: &str) -> Result<(), String> {
+        let saved = self
+            .resume
+            .clone()
+            .filter(|s| s.device == self.device)
+            .ok_or("selection")?;
+        self.family = saved.family;
+        self.sort = saved.sort;
+        self.period = saved.period;
+        self.shuffle_seed = saved.seed;
+        self.replace(self.catalogue.as_ref().clone(), self.device, zone);
+        // A scan can introduce new files before the previously visible one.
+        let first = std::iter::once(saved.current)
+            .chain(saved.next)
+            .find(|key| {
+                !self.log.decisions.contains_key(key)
+                    && self
+                        .positions
+                        .get(key)
+                        .is_some_and(|&i| self.includes(&self.catalogue[i], zone))
+            });
+        if let Some(key) = first
+            && let Some(book) = self.log.books.get_mut(&self.log.active)
+            && book.current() != Some(key.as_str())
+        {
+            book.queue.retain(|k| k != &key);
+            book.queue.insert(book.cursor, key);
+        }
+        Ok(())
     }
 
     /// Only requested on the month screen. The swipe response stays bounded.
@@ -310,7 +395,28 @@ impl Review {
             self.review_global = None;
             self.batch.clear();
         }
+        let reviewing = matches!(
+            &command,
+            Command::Decide { .. }
+                | Command::Undo
+                | Command::Restart
+                | Command::Resume
+                | Command::Order { .. }
+        );
         match command {
+            Command::Filter { family, sort } => {
+                let resume = self.resume.clone();
+                self.apply(
+                    Command::Order {
+                        family,
+                        sort,
+                        period: String::new(),
+                    },
+                    zone,
+                )?;
+                self.resume = resume;
+            }
+            Command::Resume => self.resume_selection(zone)?,
             Command::Review { global } => {
                 self.review_global = Some(global);
                 self.batch = self
@@ -440,6 +546,9 @@ impl Review {
                     .collect::<Result<_, String>>()?;
             }
         }
+        if reviewing {
+            self.remember();
+        }
         Ok(())
     }
 
@@ -501,6 +610,7 @@ impl Review {
             .and_then(|k| self.positions.get(k));
         let undo = book.and_then(|b| b.undo_verdict(&self.log.decisions));
         json!({"rev":self.revision,"device":self.device,"interrupted":self.interrupted,
+            "resume":self.resume.as_ref().map(|s|json!({"period":s.period,"family":s.family,"sort":s.sort,"remaining":s.remaining})),
             "count":self.catalogue.len(),"family":self.family,"sort":self.sort,"period":self.period,
             "current":current.map(row),"next":next,"marks":self.review_indices(zone).into_iter().map(row).collect::<Vec<_>>(),
             "reviewOpen":self.review_global.is_some(),"markCount":self.mark_count,"scopeCount":self.scope_count,"cursor":self.done,"total":self.total,
@@ -535,6 +645,63 @@ mod tests {
             "UTC",
         )
         .unwrap();
+    }
+
+    #[test]
+    fn resume_survives_filter_global_review_reload_and_missing_file() {
+        let mut r = library(120);
+        r.apply(
+            Command::Order {
+                family: "photo,video".into(),
+                sort: "shuffle".into(),
+                period: "".into(),
+            },
+            "UTC",
+        )
+        .unwrap();
+        let index = r.view("UTC")["current"]["index"].as_u64().unwrap() as usize;
+        mark(&mut r, index);
+        let saved = r.resume.clone().unwrap();
+        let files = r.catalogue.as_ref().clone();
+        let mut legacy = serde_json::to_value(&r).unwrap();
+        legacy.as_object_mut().unwrap().remove("resume");
+        let mut migrated: Review = serde_json::from_value(legacy).unwrap();
+        migrated.replace(files.clone(), true, "UTC");
+        assert_eq!(migrated.resume.unwrap().current, saved.current);
+        r.apply(
+            Command::Filter {
+                family: "audio".into(),
+                sort: "name".into(),
+            },
+            "UTC",
+        )
+        .unwrap();
+        r.apply(Command::Review { global: true }, "UTC").unwrap();
+        let json = serde_json::to_string(&r).unwrap();
+        for missing in [false, true] {
+            let mut opened: Review = serde_json::from_str(&json).unwrap();
+            opened.replace(
+                files
+                    .iter()
+                    .rev()
+                    .filter(|f| !missing || f.key() != saved.current)
+                    .cloned()
+                    .collect(),
+                true,
+                "UTC",
+            );
+            opened.apply(Command::Resume, "UTC").unwrap();
+            assert_eq!(opened.shuffle_seed, saved.seed);
+            assert_eq!(opened.family, "photo,video");
+            assert_eq!(
+                opened.resume.unwrap().current,
+                if missing {
+                    saved.next.clone().unwrap()
+                } else {
+                    saved.current.clone()
+                }
+            );
+        }
     }
 
     #[test]

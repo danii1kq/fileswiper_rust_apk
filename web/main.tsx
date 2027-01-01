@@ -160,6 +160,14 @@ function Library({m,send}:Props) {
       </div>
       <div className="scroll">
         {!s.device && <p className="manual">Ручной выбор · Только просмотр</p>}
+        {s.resume && <button className="resume" disabled={m.busy} onClick={()=>send("resume")}>
+          <span className="resume-icon">{s.resume.sort==="shuffle"?<Shuffle/>:<Layers/>}</span>
+          <span><strong>Продолжить</strong>
+            <small>{periodName(s.resume.period)} · {filterName(s.resume.family)}</small>
+            <small>{orders[s.resume.sort]} · Осталось {s.resume.remaining}</small>
+          </span>
+          <ArrowRight/>
+        </button>}
         {all?<div className="albums">
           <div className="modes" role="group" aria-label="Порядок просмотра">
             <button aria-pressed={s.sort!=="shuffle"} onClick={()=>s.sort==="shuffle"?send("filter",{family:s.family,sort:"oldest"}):send("options")}>

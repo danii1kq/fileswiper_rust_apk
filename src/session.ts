@@ -26,6 +26,7 @@ export type FileRow = {
   month:string; size:string|null; canMark:boolean;
 };
 export type Snapshot = {
+  resume?:{period:string;family:string;sort:Sort;remaining:number}|null;
   rev:number; device:boolean; count:number; family:string; sort:Sort; period:string;
   cursor:number; total:number; current:FileRow|null; next:number|null;
   nextFamily:FileRow["family"]|null; undoVerdict:Verdict|null;

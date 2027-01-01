@@ -105,6 +105,12 @@ small,.secondary {font-size:.875rem;}
 .summary h1 {margin-top:6px;}
 .review-file .tool svg {color:var(--key);}
 .albums {padding:0 16px 24px;}
+.resume {display:flex;align-items:center;gap:12px;width:calc(100% - 32px);margin:4px 16px 16px;padding:14px;text-align:left;background:var(--tint);color:var(--ink);border-radius:20px;}
+.resume-icon {display:grid;place-items:center;border-radius:14px;width:42px;height:42px;flex:none;background:var(--key);color:var(--canvas);}
+.resume span+span {display:grid;gap:2px;flex:1;line-height:1.35;}
+.resume small {color:inherit;font-size:.8rem;}
+.resume strong {font-size:1.1rem;font-weight:800;}
+.resume>svg {flex:none;}
 .quick {display:flex;gap:14px;min-height:80px;padding:12px 18px;background:var(--punch);color:var(--black);border-radius:22px;justify-content:flex-start;transition:transform .16s;}
 .quick-stack {width:42px;height:42px;border-radius:14px;background:var(--black);color:var(--punch);display:grid;place-items:center;flex-shrink:0;}
 .quick-title {display:grid;gap:3px;text-align:left;flex:1;}
