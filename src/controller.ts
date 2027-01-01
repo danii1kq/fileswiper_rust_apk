@@ -70,7 +70,9 @@ export function controller(source:Source, publish:(m:Model)=>void, announce:(tex
   async function run(command:string|object, page:Page="months", playerExit?:Verdict) {
     if (model.busy) return;
     const raw=typeof command==="string"?command:JSON.stringify(command);
-    ++previewId;
+    // A failed folder launch leaves the current card and its in-flight read intact.
+    // A successful launch refreshes the snapshot and invalidates it in preview().
+    if (!raw.startsWith("folder:")) ++previewId;
     const ms=playerExit?playerDuration():0;
     update({busy:true,error:false,notice:"",playing:ms>0,playerExit});
     try {

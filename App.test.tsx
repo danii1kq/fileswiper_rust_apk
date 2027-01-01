@@ -338,3 +338,26 @@ test("продолжение после фильтра и перезапуска
   await restored.send("keep",0);
   expect(restored.view().state.resume).toBe(null);
 });
+
+test("отказ проводника не обрывает загрузку фотографии",async()=>{
+  const source=fixture();
+  const run=source.run;
+  source.run=async(rev,request)=>{
+    if (request.startsWith("folder:")) throw Error("unavailable");
+    return run(rev,request);
+  };
+  let complete!:(value:string)=>void, finish!:()=>void;
+  const shown=new Promise<void>(resolve=>{finish=resolve;});
+  source.inspect=()=>new Promise<string>(resolve=>{complete=resolve;});
+  const {send,view}=await session(source,m=>{if(m.preview)finish();});
+  await send("open");
+  await send("folder",0);
+  expect(view().notice.startsWith("Не удалось")).toBe(true);
+  complete(JSON.stringify({kind:"image",data:"data:image/png;base64,ready",pages:1}));
+  await shown;
+  expect(view().loadingPreview).toBe(false);
+  await send("folder",0);
+  expect(view().state.markCount).toBe(0);
+  await send("keep",0);
+  expect(view().preview).toBe("");
+});
