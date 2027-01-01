@@ -34,7 +34,7 @@ test("подборка не меняется из-за старых или по�
   await host.receive({action:"mark",rev,index:1});
   await send("confirm");
   expect(view().state.current?.index).toBe(1);
-  expect(view().state.marks.length).toBe(1);
+  expect(view().state.markCount).toBe(1);
   await send("review");
   await send("continue");
   await send("confirm");
@@ -43,7 +43,7 @@ test("подборка не меняется из-за старых или по�
   await host.confirm();
   expect(view().page).toBe("review");
   await send("unmark",0);
-  expect(view().state.marks.length).toBe(0);
+  expect(view().state.markCount).toBe(0);
   expect(view().page).toBe("deck");
 });
 
@@ -53,7 +53,7 @@ test("только нативное подтверждение отправля�
   await send("mark",0);
   await send("mark",1);
   await send("mark",2);
-  expect(view().state.marks.length).toBe(2);
+  expect(view().state.markCount).toBe(2);
   await send("review");
   await send("continue");
   host.pause();
@@ -73,7 +73,7 @@ test("последний файл месяца открывает проверк
   expect(view().page).toBe("deck");
   await send("keep",1);
   expect(view().page).toBe("review");
-  expect(view().state.marks.length).toBe(1);
+  expect(view().state.markCount).toBe(1);
   await host.confirm();
   expect(view().page).toBe("review");
   host.back();
@@ -89,7 +89,7 @@ test("месяц без отметок завершается без пусто�
   await send("keep",1);
   expect(view().page).toBe("deck");
   expect(view().state.current).toBe(null);
-  expect(view().state.marks.length).toBe(0);
+  expect(view().state.markCount).toBe(0);
 });
 
 test("в карточке открывается только оригинал текущего фото",async()=>{
@@ -161,7 +161,7 @@ test("проводник и просмотр сохраняют текущий �
   await host.resume();
   expect(view().page).toBe("deck");
   expect(view().state.current?.index).toBe(0);
-  expect(view().state.marks.length).toBe(0);
+  expect(view().state.markCount).toBe(0);
   await send("keep",0);
   await send("undo");
   expect(view().state.current?.index).toBe(0);

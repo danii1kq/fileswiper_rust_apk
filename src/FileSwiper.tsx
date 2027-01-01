@@ -55,7 +55,7 @@ function Surface(p:{model:Model; app:ReturnType<typeof controller>; source:Sourc
     web.postMessage(JSON.stringify({
       ...m, groups:home?m.groups:[], preview:samePage && preview===sentPreview?undefined:preview,
       nextPreview:samePage && nextPreview===sentNext?undefined:nextPreview,
-      state:{...m.state,current:deck?m.state.current:null},
+      state:{...m.state,marks:m.page==="review"?m.state.marks:[],current:deck?m.state.current:null},
       dark:colorScheme()==="dark", reduced:reduceMotion(), font:fontScale(),
     }));
     sentPreview=preview;

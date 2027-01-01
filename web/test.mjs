@@ -95,7 +95,7 @@ test("Buttons immediately fly left and right, undo returns from that side",async
     assert.ok(path.duration>=110 && path.duration<=180)
     await see("15 января 2026")
     await see("17:30:06")
-    assert.equal(model().state.marks.length,side<0?1:0)
+    assert.equal(model().state.markCount,side<0?1:0)
     await click("Отменить шаг")
     await see("Первый.jpg")
     assert.equal(await page.locator(".deck").getAttribute("data-undo"),verdict)
@@ -119,7 +119,7 @@ test("Drag exposes the next card, shows direction and can be reversed before rel
   await page.mouse.up()
   await page.locator(".deck:not([data-ready])").waitFor()
   assert.equal(model().state.cursor,0)
-  assert.equal(model().state.marks.length,0)
+  assert.equal(model().state.markCount,0)
   assert.equal(model().page,"deck")
 })
 test("Month selection, swipe threshold, undo, folder, native viewer, progress",async t=>{
@@ -149,7 +149,7 @@ test("Month selection, swipe threshold, undo, folder, native viewer, progress",a
   await see("Первый.jpg")
   await drag(-150)
   await see("Второй.mp4")
-  assert.equal(model().state.marks.length,1)
+  assert.equal(model().state.markCount,1)
   await click("Отменить шаг")
   await see("Первый.jpg")
   await click("Показать в папке")
@@ -169,7 +169,7 @@ test("Month selection, swipe threshold, undo, folder, native viewer, progress",a
     return (el.firstElementChild.getBoundingClientRect().right-rect.left)/rect.width
   })
   assert.ok(Math.abs(fill-.5)<.01)
-  assert.equal(model().state.marks.length,0)
+  assert.equal(model().state.markCount,0)
 })
 test("Touch cancellation, vertical drift, short flick and immediate second swipe",async t=>{
   const {page,click,see,model}=await setup(t,{reduced:false})
@@ -191,7 +191,7 @@ test("Touch cancellation, vertical drift, short flick and immediate second swipe
   await touch("touchEnd")
   await see("Третий.pdf")
   assert.equal(model().state.cursor,2)
-  assert.equal(model().state.marks.length,1)
+  assert.equal(model().state.markCount,1)
 })
 test("Material chips, sorting sheet, empty filter and reset",async t=>{
   const {page,click,see,model,shot}=await setup(t,{dark:true})

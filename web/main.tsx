@@ -25,7 +25,7 @@ function Brand() {
 function Header({m,send}:Props) {
   const {page,state:s}=m;
   const home=page==="months" || page==="options", deck=page==="deck";
-  const count=s.marks.length;
+  const count=home?s.markCount:s.scopeCount;
   return <Navbar className="topbar" titleClassName="nav-title" centerTitle={false}
     left={!home && <Tool label="Назад" press={()=>send("back")}><ArrowLeft/></Tool>}
     title={home?<Brand/>:deck?periodName(s.period):"К удалению"}

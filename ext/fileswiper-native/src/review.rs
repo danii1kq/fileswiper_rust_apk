@@ -74,6 +74,10 @@ pub struct Review {
     review_global: Option<bool>,
     #[serde(skip)]
     batch: Vec<String>,
+    #[serde(skip)]
+    mark_count: usize,
+    #[serde(skip)]
+    scope_count: usize,
 }
 
 impl Review {
@@ -213,8 +217,17 @@ impl Review {
         self.log.active.clone_from(&active);
         self.total = 0;
         self.done = 0;
+        self.scope_count = 0;
+        self.mark_count = 0;
         for (key, i) in self.positions.iter() {
+            let marked = self
+                .log
+                .decisions
+                .get(key)
+                .is_some_and(|d| d.verdict == Verdict::Mark);
+            self.mark_count += usize::from(marked);
             if self.includes(&self.catalogue[*i], zone) {
+                self.scope_count += usize::from(marked);
                 self.total += 1;
                 self.done += usize::from(self.log.decisions.contains_key(key));
             }
@@ -251,6 +264,7 @@ impl Review {
         }
     }
 
+    #[cfg(test)]
     fn marks(&self) -> Vec<usize> {
         self.log
             .decisions
@@ -300,19 +314,32 @@ impl Review {
                 if verdict == Verdict::Mark
                     && (!self.device
                         || item.capability != Capability::Trash
-                        || self.marks().len() >= BATCH)
+                        || self.mark_count >= BATCH)
                 {
                     return Err("blocked".into());
                 }
                 let key = item.key();
                 self.log.decide(&key, verdict, self.revision)?;
                 self.done += 1;
+                if verdict == Verdict::Mark {
+                    self.mark_count += 1;
+                    self.scope_count += 1;
+                }
                 if self.log.book().and_then(Book::current).is_none() {
                     self.fill(zone);
                 }
             }
             Command::Undo => {
+                let marked = self
+                    .log
+                    .book()
+                    .and_then(|b| b.undo_verdict(&self.log.decisions))
+                    == Some(Verdict::Mark);
                 self.log.undo()?;
+                if marked {
+                    self.mark_count -= 1;
+                    self.scope_count -= 1;
+                }
                 self.done = self.done.saturating_sub(1);
             }
             Command::Keep { index } => {
@@ -321,6 +348,10 @@ impl Review {
                     return Err("batch".into());
                 }
                 self.log.edit_mark(&key, true, self.revision)?;
+                self.mark_count -= 1;
+                if self.includes(self.item(index)?, zone) {
+                    self.scope_count -= 1;
+                }
                 self.batch.retain(|k| k != &key);
             }
             Command::Order {
@@ -458,7 +489,7 @@ impl Review {
         json!({"rev":self.revision,"device":self.device,"interrupted":self.interrupted,
             "count":self.catalogue.len(),"family":self.family,"sort":self.sort,"period":self.period,
             "current":current.map(row),"next":next,"marks":self.review_indices(zone).into_iter().map(row).collect::<Vec<_>>(),
-            "cursor":self.done,"total":self.total,
+            "markCount":self.mark_count,"scopeCount":self.scope_count,"cursor":self.done,"total":self.total,
             "nextFamily":next.map(|&i| &self.catalogue[i].family),
             "canUndo":undo.is_some(),"undoVerdict":undo})
     }
@@ -904,6 +935,38 @@ mod tests {
             r.apply(Command::Confirm { indices: vec![0] }, "UTC")
                 .is_err()
         );
+    }
+
+    #[test]
+    #[ignore = "disk benchmark, run explicitly"]
+    fn measure_swipes() {
+        use std::time::Instant;
+        let path =
+            std::env::temp_dir().join(format!("fileswiper-bench-{}.db", rand::random::<u64>()));
+        let db = crate::store::Store::open(&path).unwrap();
+        let mut r = library(50_000);
+        for i in 0..1000 {
+            let start = Instant::now();
+            let mut next = r.clone();
+            mark(&mut next, i);
+            let before = Instant::now();
+            db.save("device", r.revision, &next).unwrap();
+            let save = before.elapsed();
+            let payload = next.view("UTC").to_string();
+            if matches!(i + 1, 1 | 100 | 101 | 1000) {
+                println!(
+                    "marks={} total={:?} save={:?} reply={} snapshot={}",
+                    i + 1,
+                    start.elapsed(),
+                    save,
+                    payload.len(),
+                    serde_json::to_vec(&next).unwrap().len()
+                );
+            }
+            r = next;
+        }
+        drop(db);
+        std::fs::remove_file(path).unwrap();
     }
 
     #[test]

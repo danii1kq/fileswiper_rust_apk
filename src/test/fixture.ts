@@ -41,13 +41,16 @@ return {
       return JSON.stringify(view);
     }
     const cmd=JSON.parse(request);
-    const next={...view,rev:rev+1};
+    const next={...view,rev:rev+1,marks:[] as FileRow[]};
+    const marked=(r:FileRow)=>decisions.get(r.index)==="mark";
     switch (cmd.action) {
+      case "review":
+        next.marks=(cmd.global?rows:queue).filter(marked).slice(0,100);
+        break;
       case "decide":
         if (cmd.index!==view.current?.index) throw Error("wrong card");
         history.push(rows[cmd.index]);
         decisions.set(cmd.index,cmd.verdict);
-        if (cmd.verdict==="mark") next.marks=[...view.marks,rows[cmd.index]];
         break;
       case "undo":
         decisions.delete(history.pop()!.index);
@@ -56,10 +59,11 @@ return {
         for (const r of queue) if(decisions.get(r.index)!=="mark") decisions.delete(r.index);
         history=[];
         break;
-      case "keep": decisions.set(cmd.index,"keep"); next.marks=next.marks.filter(r=>r.index!==cmd.index); break;
+      case "keep": decisions.set(cmd.index,"keep"); next.marks=view.marks.filter(r=>r.index!==cmd.index); break;
       case "confirm":
         if (JSON.stringify(cmd.indices)!==JSON.stringify(view.marks.map(r=>r.index))) throw Error("scope");
-        next.confirmed=next.marks.length;
+        next.confirmed=view.marks.length;
+        for (const item of view.marks) decisions.set(item.index,"trashed");
         next.failed=0;
         next.marks=[];
         break;
@@ -88,6 +92,8 @@ return {
     const previous=history[history.length-1];
     next.canUndo=!!previous;
     next.undoVerdict=previous?(decisions.get(previous.index)==="mark"?"mark":"keep"):null;
+    next.markCount=rows.filter(marked).length;
+    next.scopeCount=queue.filter(marked).length;
     view=next;
     return JSON.stringify(next);
   },

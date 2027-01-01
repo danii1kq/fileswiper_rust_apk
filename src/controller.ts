@@ -4,7 +4,7 @@ export type Page = "months" | "options" | "deck" | "inspect" | "review" | "confi
 export type Model = {
   page:Page; state:Snapshot; groups:Period[]; busy:boolean; notice:string;
   error:boolean; preview:string; nextPreview:string; loadingPreview:boolean; playing:boolean;
-  playerExit?:Verdict;
+  globalReview?:boolean; playerExit?:Verdict;
 };
 export type Command = {
   action:string; rev:number; index?:number; family?:string; sort?:string; period?:string;
@@ -51,7 +51,7 @@ export function controller(source:Source, publish:(m:Model)=>void, announce:(tex
   }
   function go(page:Page) {
     if (model.busy) return;
-    if (page==="review" && model.page!=="confirm") fromTray=model.page;
+    if (model.page==="review" && page!=="confirm") update({state:{...model.state,marks:[]}});
     update({page,notice:"",preview:"",nextPreview:"",loadingPreview:false,playing:false});
     if (page==="months") void periods();
     preview();
@@ -75,26 +75,32 @@ export function controller(source:Source, publish:(m:Model)=>void, announce:(tex
     try {
       const saving=source.run(model.state.rev,raw);
       const rawState=ms?(await Promise.all([saving,new Promise<void>(done=>setTimeout(done,ms))]))[0]:await saving;
-      const state:Snapshot=JSON.parse(rawState);
+      let state:Snapshot=JSON.parse(rawState);
       if (!state.device && !state.count) page="months";
       if (page==="inspect" && !state.current) page="deck";
-      if (page==="review" && !state.marks.length) page=fromTray;
       const decided=typeof command==="object" && "verdict" in command;
-      const finishedMonth=decided && state.period!=="" && !state.current && state.marks.length>0;
-      if (page==="deck" && (finishedMonth || state.marks.length===100)) {
+      const finishedMonth=decided && state.period!=="" && !state.current && state.scopeCount>0;
+      let globalReview=model.globalReview??false;
+      const interrupted=state.interrupted;
+      if (page==="deck" && finishedMonth) {
         fromTray="deck";
+        globalReview=false;
         page="review";
       }
+      if (page==="review" && (finishedMonth || typeof command==="string")) {
+        state=JSON.parse(await source.run(state.rev,JSON.stringify({action:"review",global:globalReview})));
+      }
+      if (page==="review" && !(globalReview?state.markCount:state.scopeCount)) page=fromTray;
       let notice="";
       if (command==="request" && !state.device) notice="Доступ не выдан. Разрешите его в настройках Android.";
-      if (state.interrupted) notice="Проверьте список. Прерванная операция не повторялась.";
+      if (interrupted) notice="Проверьте список. Прерванная операция не повторялась.";
       const advance=page==="deck" && decided
         && state.current?.index===model.state.next;
-      update({state,page,notice,preview:advance?model.nextPreview:"",nextPreview:"",loadingPreview:false,playing:false,playerExit:undefined});
+      update({state,page,globalReview,notice,preview:advance?model.nextPreview:"",nextPreview:"",loadingPreview:false,playing:false,playerExit:undefined});
       if (page==="months" || page==="options") await periods();
       if (state.confirmed!==undefined) announce(`В корзине: ${state.confirmed}. Без подтверждения: ${state.failed}.`);
       if (decided)
-        announce(command.verdict==="mark"?"К удалению: "+state.marks.length:command.verdict==="keep"?"Оставлено":"Пропущено");
+        announce(command.verdict==="mark"?"К удалению: "+state.scopeCount:command.verdict==="keep"?"Оставлено":"Пропущено");
       preview();
     } catch {
       const notice=raw.startsWith("folder:")?"Не удалось открыть папку. Проверьте доступ к файлу и наличие проводника.":
@@ -151,11 +157,15 @@ export function controller(source:Source, publish:(m:Model)=>void, announce:(tex
       return run({action:"order",family:c.family,sort:c.sort,period:""});
     if (page==="months" && c.action==="open" && model.groups.some(g=>g.period===c.period))
       return run({action:"order",family:state.family,sort:state.sort,period:c.period},"deck");
-    if ((home || page==="deck") && c.action==="review" && state.marks.length) return go("review");
+    if ((home || page==="deck") && c.action==="review" && (home?state.markCount:state.scopeCount)) {
+      fromTray=home?"months":"deck";
+      update({globalReview:home});
+      return run({action:"review",global:home},"review");
+    }
     if (page==="review" && state.marks.length) {
       if (c.action==="continue") return go("confirm");
       if (c.action==="unmark" && state.marks.some(r=>r.index===c.index))
-        return run({action:"keep",index:c.index},state.marks.length>1?"review":fromTray);
+        return run({action:"keep",index:c.index},"review");
     }
     if (page!=="deck") return;
     if (c.action==="restart" && !state.current) return run({action:"restart"},"deck");
@@ -169,7 +179,7 @@ export function controller(source:Source, publish:(m:Model)=>void, announce:(tex
     }
     if (c.action==="inspect") return go("inspect");
     if (c.action==="folder") return folder();
-    if (c.action==="keep" || c.action==="skip" || (c.action==="mark" && item.canMark && state.marks.length<100))
+    if (c.action==="keep" || c.action==="skip" || (c.action==="mark" && item.canMark && state.markCount<100))
       return run({action:"decide",index:item.index,verdict:c.action},"deck",model.playing?c.action:undefined);
   }
   function eligible(c:Command) {

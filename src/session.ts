@@ -29,7 +29,7 @@ export type Snapshot = {
   rev:number; device:boolean; count:number; family:string; sort:Sort; period:string;
   cursor:number; total:number; current:FileRow|null; next:number|null;
   nextFamily:FileRow["family"]|null; undoVerdict:Verdict|null;
-  canUndo:boolean; marks:FileRow[]; interrupted?:boolean; confirmed?:number; failed?:number;
+  canUndo:boolean; markCount:number; scopeCount:number; marks:FileRow[]; interrupted?:boolean; confirmed?:number; failed?:number;
 };
 export type Source = {
   run(revision:number, request:string):Promise<string>;
@@ -40,7 +40,7 @@ export type Source = {
 };
 export const empty:Snapshot = {
   rev:0, device:false, count:0, family:"all", sort:"oldest", period:"", cursor:0, total:0,
-  current:null, next:null, nextFamily:null, undoVerdict:null, canUndo:false, marks:[],
+  current:null, next:null, nextFamily:null, undoVerdict:null, canUndo:false, markCount:0, scopeCount:0, marks:[],
 };
 
 export function size(value:string|number|null) {
