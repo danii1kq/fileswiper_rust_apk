@@ -974,8 +974,7 @@ mod tests {
         }
         let selected = r.review_indices("UTC");
         assert!(
-            r.apply(Command::Review{global:true},"UTC").unwrap();
-        r.apply(Command::Confirm { indices: r.marks() }, "UTC")
+            r.apply(Command::Confirm { indices: r.marks() }, "UTC")
                 .is_err()
         );
         r.apply(Command::Confirm { indices: selected }, "UTC")
