@@ -252,3 +252,44 @@ test("решения сохраняются при смене фильтра, и
   expect(view().state.current?.index).toBe(2);
   expect(view().groups[0].done).toBe(2);
 });
+
+test("другая подборка не открывает чужие отметки",async()=>{
+  const {host,view,send}=await session();
+  await send("open");
+  await send("mark",0);
+  host.back();
+  await host.receive({action:"open",period:"2025-12",rev:view().state.rev});
+  await send("keep",2);
+  expect(view().page).toBe("deck");
+  expect(view().state.scopeCount).toBe(0);
+  host.back();
+  await send("review");
+  expect(view().state.marks[0].index).toBe(0);
+});
+
+test("105 отметок, отмена 101 и проверка 99 плюс 5",async()=>{
+  const source=fixture(Array.from({length:105},(_,i)=>({
+    name:i+".jpg",index:i+5,month:"2026-02",family:"photo" as const,album:"Camera",date:null,size:"10",canMark:true
+  })));
+  const {host,view,send}=await session(source);
+  await host.receive({action:"open",period:"2026-02",rev:view().state.rev});
+  for(let i=0;i<105;i++) {
+    await send("mark",i+5);
+    if(i===100){
+      expect(view().page).toBe("deck");
+      expect(view().state.marks.length).toBe(0);
+      await send("undo");
+      await send("mark",i+5);
+    }
+  }
+  expect(view().state.marks.length).toBe(100);
+  await send("unmark",5);
+  expect(view().state.marks.length).toBe(99);
+  await send("continue");
+  await host.confirm();
+  expect(view().state.confirmed).toBe(99);
+  expect(view().state.scopeCount).toBe(5);
+  await send("nextBatch");
+  expect(view().state.marks.length).toBe(5);
+  expect(view().page).toBe("review");
+});

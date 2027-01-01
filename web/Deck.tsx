@@ -60,7 +60,7 @@ function Card({m,send,undo,hold}:Props & {undo:Verdict|null;hold:(ms:number)=>vo
     lift(0);
   }
   function commit(v:Verdict,speed=0) {
-    if (locked.current || m.busy || (v==="mark" && s.scopeCount>=100)) return;
+    if (locked.current || m.busy) return;
     locked.current=true;
     setExiting(true);
     const card=stage.current!, deck=rail.current!, side=v==="keep"?1:-1;
@@ -188,10 +188,10 @@ export function Deck({m,send,attempt,hold}:Props & {attempt:number;hold:(ms:numb
     {s.current?<Card key={s.rev+":"+s.current.index+":"+attempt} m={m} send={send} undo={undo}
       hold={hold}/>:<div className="empty enter">
       <Check size={54}/><h1>Всё просмотрено</h1>
-      {!!s.scopeCount && <Button rounded large onClick={()=>send("review")}>Проверить список ({s.scopeCount})</Button>}
+      {!!s.scopeCount && <Button rounded large onClick={()=>send("review")}>Проверить отмеченные ({s.scopeCount})</Button>}
       {s.canUndo && <Button rounded tonal onClick={()=>send("undo")}>Отменить шаг</Button>}
       <Button rounded tonal onClick={()=>send("back")}>Выбрать другой месяц</Button>
-      {!!s.total && <Button clear onClick={()=>send("restart")}>Посмотреть заново</Button>}
+      {s.total>s.scopeCount && <Button clear onClick={()=>send("restart")}>Посмотреть заново</Button>}
     </div>}
   </>;
 }

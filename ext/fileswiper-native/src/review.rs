@@ -312,9 +312,7 @@ impl Review {
             Command::Decide { index, verdict } => {
                 let item = self.item(index)?;
                 if verdict == Verdict::Mark
-                    && (!self.device
-                        || item.capability != Capability::Trash
-                        || self.mark_count >= BATCH)
+                    && (!self.device || item.capability != Capability::Trash)
                 {
                     return Err("blocked".into());
                 }
@@ -988,22 +986,51 @@ mod tests {
     }
 
     #[test]
+    fn review_groups_are_bounded_and_never_silently_refilled() {
+        for count in [0, 1, 99, 100, 101, 105, 350] {
+            let mut r = library(count);
+            for i in 0..count {
+                mark(&mut r, i);
+            }
+            let mut batches = vec![];
+            while r.mark_count > 0 {
+                r.apply(Command::Review { global: false }, "UTC").unwrap();
+                let mut indices = r.review_indices("UTC");
+                assert_eq!(indices.len(), r.mark_count.min(100));
+                if count == 105 && batches.is_empty() {
+                    let index = indices.remove(2);
+                    r.apply(Command::Keep { index }, "UTC").unwrap();
+                    assert_eq!(indices, r.review_indices("UTC"));
+                    assert_eq!(r.scope_count, 104);
+                }
+                batches.push(indices.len());
+                r.apply(Command::Confirm { indices }, "UTC").unwrap();
+                let result = r.commit_trash(|_| true, "UTC");
+                assert_eq!(result, (*batches.last().unwrap(), 0));
+                assert!(!r.pending());
+            }
+            assert_eq!(batches.len(), count.div_ceil(100));
+            if count == 105 {
+                assert_eq!(batches, [99, 5]);
+            }
+            if count == 350 {
+                assert_eq!(batches, [100, 100, 100, 50]);
+            }
+        }
+    }
+
+    #[test]
     fn limit_rollover_and_optional_order_preserve_marks() {
         let mut r = library(101);
         for i in 0..100 {
             mark(&mut r, i);
         }
         assert_eq!(r.view("UTC")["current"]["index"], 100);
-        assert!(
-            r.apply(
-                Command::Decide {
-                    index: 100,
-                    verdict: Verdict::Mark
-                },
-                "UTC"
-            )
-            .is_err()
-        );
+        mark(&mut r, 100);
+        assert_eq!(r.mark_count, 101);
+        assert!(r.view("UTC")["marks"].as_array().unwrap().is_empty());
+        r.apply(Command::Undo, "UTC").unwrap();
+        assert_eq!(r.view("UTC")["current"]["index"], 100);
         r.apply(
             Command::Order {
                 family: "photo".into(),

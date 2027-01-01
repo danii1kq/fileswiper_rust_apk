@@ -103,6 +103,15 @@ export function controller(source:Source, publish:(m:Model)=>void, announce:(tex
         announce(command.verdict==="mark"?"К удалению: "+state.scopeCount:command.verdict==="keep"?"Оставлено":"Пропущено");
       preview();
     } catch {
+      if (page==="result") {
+        // A failed reply may follow a system write. Reconcile once, never replay.
+        try {
+          let state:Snapshot=JSON.parse(await source.run(model.state.rev,"load"));
+          state=JSON.parse(await source.run(state.rev,JSON.stringify({action:"review",global:!!model.globalReview})));
+          update({state,page:"review",notice:"Список изменился. Проверьте его ещё раз."});
+          return;
+        } catch { /* Show the reload action below. */ }
+      }
       const notice=raw.startsWith("folder:")?"Не удалось открыть папку. Проверьте доступ к файлу и наличие проводника.":
         raw.startsWith("viewer:")?"Нет доступа к файлу или подходящего приложения.":
         raw==="request"?"Не удалось открыть разрешения. Проверьте настройки Android.":
@@ -162,13 +171,16 @@ export function controller(source:Source, publish:(m:Model)=>void, announce:(tex
       update({globalReview:home});
       return run({action:"review",global:home},"review");
     }
+    if (c.action==="nextBatch" && (page==="result" || (page==="review" && !state.marks.length))
+        && (model.globalReview?state.markCount:state.scopeCount))
+      return run({action:"review",global:!!model.globalReview},"review");
     if (page==="review" && state.marks.length) {
       if (c.action==="continue") return go("confirm");
       if (c.action==="unmark" && state.marks.some(r=>r.index===c.index))
         return run({action:"keep",index:c.index},"review");
     }
     if (page!=="deck") return;
-    if (c.action==="restart" && !state.current) return run({action:"restart"},"deck");
+    if (c.action==="restart" && !state.current && state.total>state.scopeCount) return run({action:"restart"},"deck");
     if (c.action==="undo" && state.canUndo) return run({action:"undo"},"deck");
     const item=state.current;
     if (!item || item.index!==c.index) return;
@@ -179,7 +191,7 @@ export function controller(source:Source, publish:(m:Model)=>void, announce:(tex
     }
     if (c.action==="inspect") return go("inspect");
     if (c.action==="folder") return folder();
-    if (c.action==="keep" || c.action==="skip" || (c.action==="mark" && item.canMark && state.markCount<100))
+    if (c.action==="keep" || c.action==="skip" || (c.action==="mark" && item.canMark))
       return run({action:"decide",index:item.index,verdict:c.action},"deck",model.playing?c.action:undefined);
   }
   function eligible(c:Command) {

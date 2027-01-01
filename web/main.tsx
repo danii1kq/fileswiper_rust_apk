@@ -183,12 +183,25 @@ function Library({m,send}:Props) {
   </>;
 }
 
+function NextBatch({m,send}:Props) {
+  const count=m.globalReview?m.state.markCount:m.state.scopeCount;
+  if (!count) return null;
+  return <Button large rounded disabled={m.busy} onClick={()=>send("nextBatch")}>
+    {m.state.failed?"Проверить оставшиеся":"Проверить следующие"} {Math.min(100,count)}
+  </Button>;
+}
+
 function Review({m,send}:Props) {
-  const rows=m.state.marks;
+  const {marks:rows,family,period,markCount,scopeCount}=m.state;
+  const count=m.globalReview?markCount:scopeCount;
   return <section className="column enter">
     <Header m={m} send={send}/>
     <div className="scroll">
-      <div className="summary"><h1>{totalSize(rows)}</h1><p>{fileCount(rows.length)} · Пока всё на месте</p></div>
+      <div className="summary">
+        <small>{m.globalReview?"Все отметки":periodName(period)+" · "+filterName(family)}</small>
+        <h1>{rows.length?totalSize(rows):"Группа пуста"}</h1>
+        <p>{rows.length<count?`На проверке ${rows.length} из ${count}`:fileCount(rows.length)} · Пока всё на месте</p>
+      </div>
       <List dividers className="dates">
         {rows.map(row=>{
           const Icon=types[row.family];
@@ -198,7 +211,7 @@ function Review({m,send}:Props) {
         })}
       </List>
     </div>
-    <div className="actions"><Button large rounded disabled={m.busy || !rows.length} onClick={()=>send("continue")}>Продолжить</Button></div>
+    <div className="actions">{rows.length?<Button large rounded disabled={m.busy} onClick={()=>send("continue")}>Продолжить</Button>:<NextBatch m={m} send={send}/>}</div>
   </section>;
 }
 
@@ -240,8 +253,9 @@ function Root() {
           <section className={m.playing?"column player-rail":"column enter"}>{!m.playing && <Header {...props}/>}<Deck {...props} hold={hold} attempt={attempt}/></section>:
           page==="review"?<Review {...props}/>:page==="result"?
           <section className="empty enter"><Check size={48}/><h1>В корзине: {s.confirmed??0}</h1>
-            {!!s.failed && <p>Без подтверждения: {s.failed}. Проверьте доступ.</p>}
-            <p>Восстановление и очистка доступны в системной корзине.</p>
+            {!!s.failed && <p>Остались отмеченными: {s.failed}. Проверьте доступ.</p>}
+            {!!s.confirmed && <p>Восстановление и очистка доступны в системной корзине.</p>}
+            <NextBatch {...props}/>
             <Button large rounded onClick={()=>send("load")}>Готово</Button>
           </section>:null}
       </main>
