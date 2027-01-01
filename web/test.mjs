@@ -352,7 +352,7 @@ test("Continue restores a shuffled month after another filter and global review"
   await click("Убрать")
   await see("Первый.jpg")
   await click("Назад")
-  await click("Аудио")
+  await click("Фото")
   await click("К удалению: 1")
   await see("Продолжить")
   await click("Назад")

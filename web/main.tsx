@@ -244,7 +244,7 @@ function Review({m,send}:Props) {
             onClick={()=>send("inspect",{index:row.index,offset:scroll.current?.scrollTop})}>
             <Thumbnail key={m.state.rev+":"+row.index} row={row} m={m} send={send}/>
             <span className="review-meta">
-              <strong>{row.name}</strong><small>{fileDate(row).detail}</small><small>{fileInfo(row)}</small>
+              <strong>{row.name.length>24?<><span>{row.name.slice(0,-10)}</span>{row.name.slice(-10)}</>:row.name}</strong><small>{fileDate(row).detail}</small><small>{fileInfo(row)}</small>
             </span>
           </button>
           <Tool label={"Оставить "+row.name} press={()=>send("unmark",{index:row.index})}><Undo2/></Tool>
