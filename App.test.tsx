@@ -311,5 +311,6 @@ test("просмотр из корзины проверяет группу и и
   expect(view().inspected?.index).toBe(0);
   host.back();
   expect(view().page).toBe("review");
+  expect(view().state.marks[0].index).toBe(0);
   expect(view().state.current?.index).toBe(1);
 });

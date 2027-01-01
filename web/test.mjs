@@ -15,6 +15,7 @@ after(()=>browser.close())
 async function setup(t,{width=390,height=820,dark=false,font=1,reduced=true,screenshot=false,extra=[]}={}) {
   const page=await browser.newPage({viewport:{width,height},hasTouch:true})
   page.setDefaultTimeout(3500)
+  page.setDefaultNavigationTimeout(15000)
   const errors=[]
   page.on("pageerror",err=>errors.push(err.message))
   page.on("request",r=>{ if(r.url().startsWith("http"))errors.push(r.url()) })

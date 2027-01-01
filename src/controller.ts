@@ -52,7 +52,7 @@ export function controller(source:Source, publish:(m:Model)=>void, announce:(tex
   }
   function go(page:Page) {
     if (model.busy) return;
-    if (model.page==="review" && page!=="confirm") update({state:{...model.state,marks:[]}});
+    if (model.page==="review" && (page==="months" || page==="deck")) update({state:{...model.state,marks:[]}});
     update({page,inspected:page==="inspect"?model.inspected:null,notice:"",preview:"",nextPreview:"",loadingPreview:false,playing:false});
     if (page==="months") void periods();
     preview();
