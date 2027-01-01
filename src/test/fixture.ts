@@ -1,13 +1,16 @@
 import { empty, includesType, type FileRow, type Snapshot, type Source } from "../session";
 
-export function fixture(): Source {
+export function fixture(extra:FileRow[]=[]): Source {
 const rows:FileRow[]=["Первый.jpg","Второй.mp4","Третий.pdf","Заметка.txt","Архив.zip"].map((name,index)=>({
   name,index,album:"Камера",family:index===0?"photo":index===1?"video":"document",
   date:index===4?null:{local:["2026-01-01T08:42:17","2026-01-15T17:30:06","2025-12-03T12:00:05","2025-11-24T00:00:00"][index],
     source:index<2?"taken":index===2?"modified":"added"},
   month:["2026-01","2026-01","2025-12","2025-11","unknown"][index],size:String(20000000-index*2000000),canMark:index!==2,
 }));
+rows.push(...extra);
 let queue=rows;
+const decisions=new Map<number,string>();
+let history:FileRow[]=[];
 let view:Snapshot={...empty,count:rows.length,total:rows.length,device:true,current:rows[0]};
 const image="data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+jRZkAAAAASUVORK5CYII=";
 return {
@@ -16,7 +19,7 @@ return {
     if (!files.length) return "[]";
     return JSON.stringify(["",...new Set(files.map(r=>r.month))].map(period=>{
       const list=files.filter(r=>!period || r.month===period);
-      return {period,covers:list.filter(r=>r.family==="photo" || r.family==="video").map(r=>r.index),count:list.length,done:list.filter(r=>queue.slice(0,view.cursor).includes(r)).length,
+      return {period,covers:list.filter(r=>r.family==="photo" || r.family==="video").map(r=>r.index),count:list.length,done:list.filter(r=>decisions.has(r.index)).length,
         size:String(list.reduce((n,r)=>n+Number(r.size),0)),unknown:0};
     }));
   },
@@ -42,18 +45,18 @@ return {
     switch (cmd.action) {
       case "decide":
         if (cmd.index!==view.current?.index) throw Error("wrong card");
+        history.push(rows[cmd.index]);
+        decisions.set(cmd.index,cmd.verdict);
         if (cmd.verdict==="mark") next.marks=[...view.marks,rows[cmd.index]];
-        next.current=queue[++next.cursor] ?? null;
-        next.undoVerdict=cmd.verdict;
-        next.canUndo=true;
         break;
       case "undo":
-        next.current=queue[--next.cursor];
-        next.canUndo=next.cursor>0;
-        next.undoVerdict=next.canUndo?(next.marks.includes(queue[next.cursor-1])?"mark":"keep"):null;
-        next.marks=next.marks.filter(r=>r.index!==next.current?.index);
+        decisions.delete(history.pop()!.index);
         break;
-      case "keep": next.marks=next.marks.filter(r=>r.index!==cmd.index); break;
+      case "restart":
+        for (const r of queue) if(decisions.get(r.index)!=="mark") decisions.delete(r.index);
+        history=[];
+        break;
+      case "keep": decisions.set(cmd.index,"keep"); next.marks=next.marks.filter(r=>r.index!==cmd.index); break;
       case "confirm":
         if (JSON.stringify(cmd.indices)!==JSON.stringify(view.marks.map(r=>r.index))) throw Error("scope");
         next.confirmed=next.marks.length;
@@ -64,6 +67,7 @@ return {
         if (cmd.family!==view.family || cmd.period!==view.period || cmd.sort!==view.sort) {
           queue=rows.filter(r=>(cmd.family==="all" || includesType(cmd.family,r.family)) && (!cmd.period || r.month===cmd.period));
           if (cmd.sort==="newest" || cmd.sort==="shuffle") queue.reverse();
+          history=[];
           next.total=queue.length;
           next.cursor=0;
           next.canUndo=false;
@@ -76,8 +80,14 @@ return {
         break;
       default: throw Error("unexpected");
     }
-    next.next=queue[next.cursor+1]?.index ?? null;
-    next.nextFamily=queue[next.cursor+1]?.family ?? null;
+    const remaining=queue.filter(r=>!decisions.has(r.index));
+    next.cursor=queue.length-remaining.length;
+    next.current=remaining[0] ?? null;
+    next.next=remaining[1]?.index ?? null;
+    next.nextFamily=remaining[1]?.family ?? null;
+    const previous=history[history.length-1];
+    next.canUndo=!!previous;
+    next.undoVerdict=previous?(decisions.get(previous.index)==="mark"?"mark":"keep"):null;
     view=next;
     return JSON.stringify(next);
   },

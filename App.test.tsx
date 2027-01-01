@@ -233,3 +233,22 @@ test("неподдерживаемый архив",async()=>{
   await app.waitFor("Дата неизвестна");
   await app.waitFor("Просмотр недоступен");
 });
+
+test("решения сохраняются при смене фильтра, история отмены локальна",async()=>{
+  const {host,view,send}=await session(fixture([{
+    index:5,name:"Screenshot_20260203_121212_VeryLongApplicationName_001.png",
+    month:"2026-02",family:"photo",album:"Screenshots",date:null,size:"123",canMark:true
+  }]));
+  const filter=(family:string)=>host.receive({action:"filter",family,sort:"oldest",rev:view().state.rev});
+  await filter("photo,video");
+  await send("open");
+  await send("mark",0);
+  await send("keep",1);
+  host.back();
+  await filter("photo");
+  expect(view().state.current?.index).toBe(5);
+  expect(view().state.canUndo).toBe(false);
+  await filter("all");
+  expect(view().state.current?.index).toBe(2);
+  expect(view().groups[0].done).toBe(2);
+});
